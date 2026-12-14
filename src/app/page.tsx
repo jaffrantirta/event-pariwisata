@@ -1,69 +1,57 @@
-import Image from "next/image";
+import Link from "next/link";
+import { EventCard } from "@/components/EventCard";
+import { listCategories, listFeaturedEvents, listPublicEvents } from "@/lib/queries";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const [featured, upcoming, cats] = await Promise.all([
+    listFeaturedEvents(),
+    listPublicEvents({ upcomingOnly: true }, 6),
+    listCategories(),
+  ]);
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <>
+      <section className="bg-gradient-to-br from-brand-900 via-brand-700 to-teal-500 text-white">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:py-20">
+          <h1 className="max-w-2xl text-3xl font-bold leading-tight sm:text-5xl">Temukan event pariwisata terbaik di sekitarmu</h1>
+          <p className="mt-4 max-w-xl text-teal-50">Festival budaya, konser musik, pameran, dan upacara adat — cari, lihat jadwal, lalu daftar langsung secara online.</p>
+          <form action="/events" className="mt-8 flex max-w-xl gap-2">
+            <input name="q" placeholder="Cari event, lokasi, atau kata kunci…" className="input !border-transparent text-slate-900" />
+            <button className="btn !bg-amber-400 !text-amber-950 hover:!bg-amber-300">Cari</button>
+          </form>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {cats.map((c) => (
+              <Link key={c.id} href={`/events?category=${c.id}`} className="rounded-full bg-white/15 px-3 py-1 text-sm hover:bg-white/25">
+                {c.name}
+              </Link>
+            ))}
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      {featured.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-12">
+          <h2 className="mb-4 text-xl font-bold">★ Event Unggulan</h2>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featured.map((e) => <EventCard key={e.id} e={e} />)}
+          </div>
+        </section>
+      )}
+
+      <section className="mx-auto max-w-6xl px-4 py-12">
+        <div className="mb-4 flex items-end justify-between">
+          <h2 className="text-xl font-bold">Event Mendatang</h2>
+          <Link href="/events" className="text-sm font-medium text-brand-700 hover:underline">Lihat semua →</Link>
         </div>
-      </main>
-    </div>
+        {upcoming.length === 0 ? (
+          <p className="card p-8 text-center text-slate-500">Belum ada event mendatang.</p>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {upcoming.map((e) => <EventCard key={e.id} e={e} />)}
+          </div>
+        )}
+      </section>
+    </>
   );
 }

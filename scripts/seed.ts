@@ -1,0 +1,125 @@
+import bcrypt from "bcryptjs";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { neon } from "@neondatabase/serverless";
+import { drizzle as drizzleNeon } from "drizzle-orm/neon-http";
+import { Pool } from "pg";
+import { sql } from "drizzle-orm";
+import * as s from "../src/db/schema";
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL belum diisi");
+const db: ReturnType<typeof drizzle> = (/neon\.tech/.test(url)
+  ? drizzleNeon(neon(url))
+  : drizzle(new Pool({ connectionString: url }))) as never;
+
+const d = (iso: string) => new Date(`${iso}:00Z`); // jam dinding WITA
+const day = (offset: number, hm: string) => {
+  const t = new Date(Date.now() + 8 * 3600e3 + offset * 86400e3);
+  return d(`${t.toISOString().slice(0, 10)}T${hm}`);
+};
+
+async function main() {
+  const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(s.users)) as { n: number }[];
+  if (n > 0 && !process.argv.includes("--force")) {
+    console.log("Database sudah berisi data. Jalankan dengan --force untuk menimpa.");
+    return;
+  }
+  await db.execute(sql`truncate registrations, event_schedules, events, locations, categories, users restart identity cascade`);
+
+  const pw = await bcrypt.hash("password123", 10);
+  const [admin, org1, org2, v1, v2] = await db
+    .insert(s.users)
+    .values([
+      { name: "Admin Pariwisata", email: "admin@demo.id", passwordHash: pw, role: "admin" },
+      { name: "Dinas Pariwisata Gianyar", email: "penyelenggara@demo.id", passwordHash: pw, role: "organizer", phone: "081234567890" },
+      { name: "Sanggar Seni Ubud", email: "sanggar@demo.id", passwordHash: pw, role: "organizer" },
+      { name: "Made Wisatawan", email: "wisatawan@demo.id", passwordHash: pw, role: "visitor", phone: "081111222333" },
+      { name: "Sarah Visitor", email: "sarah@demo.id", passwordHash: pw, role: "visitor" },
+    ])
+    .returning();
+
+  const cats = await db
+    .insert(s.categories)
+    .values([
+      { name: "Festival Budaya", slug: "festival-budaya" },
+      { name: "Konser Musik", slug: "konser-musik" },
+      { name: "Pameran", slug: "pameran" },
+      { name: "Upacara Adat", slug: "upacara-adat" },
+      { name: "Kuliner", slug: "kuliner" },
+    ])
+    .returning();
+  const [budaya, musik, pameran, adat, kuliner] = cats;
+
+  const [ubud, sanur, gwk, kuta] = await db
+    .insert(s.locations)
+    .values([
+      { name: "Puri Saren Agung Ubud", address: "Jl. Raya Ubud", city: "Gianyar", mapUrl: "https://maps.google.com/?q=Puri+Saren+Ubud" },
+      { name: "Pantai Sanur", address: "Jl. Danau Tamblingan", city: "Denpasar", mapUrl: "https://maps.google.com/?q=Pantai+Sanur" },
+      { name: "Garuda Wisnu Kencana", address: "Ungasan", city: "Badung", mapUrl: "https://maps.google.com/?q=GWK+Bali" },
+      { name: "Beachwalk Kuta", address: "Jl. Pantai Kuta", city: "Badung", mapUrl: "https://maps.google.com/?q=Beachwalk+Kuta" },
+    ])
+    .returning();
+
+  const evs = await db
+    .insert(s.events)
+    .values([
+      {
+        slug: "festival-tari-barong-ubud-a1", title: "Festival Tari Barong Ubud", organizerId: org1.id,
+        description: "Pertunjukan tari Barong dan Kecak kolaborasi sepuluh sanggar se-Gianyar di halaman puri. Cocok untuk wisatawan yang ingin mengenal seni pertunjukan Bali secara langsung.",
+        categoryId: budaya.id, locationId: ubud.id, startAt: day(7, "18:00"), endAt: day(7, "21:00"),
+        price: 75000, capacity: 200, status: "published", featured: true, organizerName: "Dinas Pariwisata Gianyar", organizerContact: "penyelenggara@demo.id",
+      },
+      {
+        slug: "sanur-sunset-jazz-b2", title: "Sanur Sunset Jazz", organizerId: org2.id,
+        description: "Konser jazz di tepi pantai Sanur saat matahari terbenam bersama musisi lokal dan tamu dari Jakarta. Bawa tikar dan nikmati suasananya.",
+        categoryId: musik.id, locationId: sanur.id, startAt: day(14, "16:30"), endAt: day(14, "21:00"),
+        price: 150000, capacity: 120, status: "published", featured: true, organizerName: "Sanggar Seni Ubud", organizerContact: "sanggar@demo.id",
+      },
+      {
+        slug: "pameran-lukisan-tradisional-c3", title: "Pameran Lukisan Tradisional Kamasan", organizerId: org1.id,
+        description: "Pameran lukisan wayang gaya Kamasan karya perupa muda dan maestro dari Klungkung. Masuk gratis, tersedia workshop singkat.",
+        categoryId: pameran.id, locationId: gwk.id, startAt: day(3, "10:00"), endAt: day(10, "17:00"),
+        price: 0, capacity: 300, status: "published", featured: false, organizerName: "Dinas Pariwisata Gianyar", organizerContact: "penyelenggara@demo.id",
+      },
+      {
+        slug: "bali-street-food-night-d4", title: "Bali Street Food Night", organizerId: org2.id,
+        description: "Pasar malam kuliner dengan lebih dari 40 tenant: babi guling, lawar, sate lilit, hingga jajanan pasar tradisional.",
+        categoryId: kuliner.id, locationId: kuta.id, startAt: day(21, "17:00"), endAt: day(21, "23:00"),
+        price: 25000, capacity: 500, status: "published", featured: true, organizerName: "Sanggar Seni Ubud", organizerContact: "sanggar@demo.id",
+      },
+      {
+        slug: "upacara-melasti-sanur-e5", title: "Upacara Melasti & Pawai Ogoh-ogoh", organizerId: org1.id,
+        description: "Wisatawan dapat menyaksikan prosesi Melasti dan pawai ogoh-ogoh menjelang Nyepi. Kuota terbatas untuk area penonton khusus tamu.",
+        categoryId: adat.id, locationId: sanur.id, startAt: day(35, "08:00"), endAt: day(35, "13:00"),
+        price: 0, capacity: 5, status: "published", featured: false, organizerName: "Dinas Pariwisata Gianyar", organizerContact: "penyelenggara@demo.id",
+      },
+      {
+        slug: "workshop-gamelan-draf-f6", title: "Workshop Gamelan untuk Pemula (Draf)", organizerId: org2.id,
+        description: "Kelas dasar memainkan gamelan Bali bersama pelatih sanggar. Masih dalam tahap persiapan.",
+        categoryId: budaya.id, locationId: ubud.id, startAt: day(40, "09:00"), endAt: day(40, "12:00"),
+        price: 100000, capacity: 30, status: "draft", featured: false, organizerName: "Sanggar Seni Ubud", organizerContact: "sanggar@demo.id",
+      },
+    ])
+    .returning();
+
+  await db.insert(s.eventSchedules).values([
+    { eventId: evs[0].id, startAt: day(7, "18:00"), endAt: day(7, "18:30"), title: "Pembukaan & sambutan", note: "Tamu undangan menempati area depan" },
+    { eventId: evs[0].id, startAt: day(7, "18:30"), endAt: day(7, "19:30"), title: "Tari Barong", note: "Sanggar Dewi Sri" },
+    { eventId: evs[0].id, startAt: day(7, "19:30"), endAt: day(7, "21:00"), title: "Tari Kecak kolosal", note: null },
+    { eventId: evs[1].id, startAt: day(14, "16:30"), endAt: day(14, "17:30"), title: "Band pembuka", note: null },
+    { eventId: evs[1].id, startAt: day(14, "17:30"), endAt: day(14, "21:00"), title: "Penampil utama", note: "Sunset sekitar pukul 18:00" },
+  ]);
+
+  await db.insert(s.registrations).values([
+    { eventId: evs[0].id, userId: v1.id, tickets: 2, status: "confirmed", code: "EVT-A1B2C3" },
+    { eventId: evs[0].id, userId: v2.id, tickets: 1, status: "pending", code: "EVT-D4E5F6" },
+    { eventId: evs[2].id, userId: v1.id, tickets: 1, status: "confirmed", code: "EVT-0A1B2C" },
+    { eventId: evs[4].id, userId: v2.id, tickets: 4, status: "confirmed", code: "EVT-9Z8Y7X" },
+  ]);
+
+  console.log("Seed selesai. Akun demo (password: password123):");
+  console.log("  admin@demo.id | penyelenggara@demo.id | sanggar@demo.id | wisatawan@demo.id | sarah@demo.id");
+  void admin;
+}
+
+main().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,45 @@
+// Semua waktu event disimpan sebagai "jam dinding" lokasi event (WITA) tanpa konversi zona.
+const TZ = "UTC";
+
+export const rupiah = (n: number) =>
+  n === 0 ? "Gratis" : new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
+
+export const fmtDate = (d: Date) =>
+  new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: TZ }).format(d);
+
+export const fmtDateShort = (d: Date) =>
+  new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: TZ }).format(d);
+
+export const fmtTime = (d: Date) =>
+  new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ })
+    .format(d)
+    .replace(".", ":");
+
+export const fmtDateTime = (d: Date) => `${fmtDate(d)}, ${fmtTime(d)} WITA`;
+
+/** "2026-12-20T19:00" (input datetime-local) -> Date jam dinding */
+export const parseLocalInput = (v: string) => new Date(`${v.slice(0, 16)}:00Z`);
+
+/** Date jam dinding -> nilai untuk <input type="datetime-local"> */
+export const toLocalInput = (d: Date) => d.toISOString().slice(0, 16);
+
+/** "Sekarang" dalam jam dinding WITA (UTC+8) */
+export const nowWita = () => new Date(Date.now() + 8 * 3600 * 1000);
+
+export const slugify = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, 80);
+
+export const statusLabel = {
+  draft: "Draf",
+  published: "Terbit",
+  cancelled: "Dibatalkan",
+  pending: "Menunggu",
+  confirmed: "Terkonfirmasi",
+} as const;

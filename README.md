@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EventWisata — Sistem Informasi Pengelolaan Event Pariwisata
 
-## Getting Started
+Tugas SIM Pariwisata · Kelompok 2. Aplikasi web untuk mengelola dan mempromosikan event pariwisata
+(festival budaya, pameran, konser, upacara adat) lengkap dengan pendaftaran peserta online.
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Neon Postgres · Drizzle ORM · login JWT (jose + bcrypt)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Cara menjalankan
+
+1. **Buat database di [Neon](https://neon.tech)** → buat project → salin *connection string* (pooled).
+2. Salin env: `cp .env.example .env.local` lalu isi `DATABASE_URL` dan `AUTH_SECRET` (`openssl rand -base64 32`).
+3. Install, buat tabel, dan isi data contoh:
+   ```bash
+   npm install
+   npm run db:setup      # = drizzle-kit push + seed
+   npm run dev           # http://localhost:3000
+   ```
+   (`npm run db:seed -- --force` untuk mereset data contoh.)
+
+### Akun demo (password: `password123`)
+| Email | Peran |
+|---|---|
+| admin@demo.id | Administrator |
+| penyelenggara@demo.id / sanggar@demo.id | Penyelenggara |
+| wisatawan@demo.id / sarah@demo.id | Wisatawan |
+
+## Deploy ke Vercel
+1. Push ke GitHub, lalu *Import Project* di Vercel.
+2. Isi Environment Variables: `DATABASE_URL` (Neon) dan `AUTH_SECRET`.
+3. Deploy. Jalankan `npm run db:setup` sekali dari laptop (dengan `.env.local` yang menunjuk ke Neon) untuk membuat tabel.
+
+## Pemetaan fitur ke dokumen tugas
+| Fitur di dokumen | Implementasi |
+|---|---|
+| 1. Manajemen Event | `/dashboard/events` (tambah, ubah, hapus, status draf/terbit/batal) |
+| 2. Pencarian & Kategori | `/events` — filter nama, kategori, lokasi, rentang tanggal |
+| 3. Informasi Detail Event | `/events/[slug]` — deskripsi, rundown, lokasi + peta, harga, kuota, penyelenggara |
+| 4. Pendaftaran Online | Form di halaman detail; event gratis langsung terkonfirmasi, berbayar menunggu konfirmasi |
+| 5. Manajemen Peserta | `/dashboard/events/[id]/participants` — konfirmasi/batalkan, unduh CSV |
+| 6. Jadwal & Lokasi | Rundown per event (`.../schedule`), master lokasi di `/dashboard/locations` |
+| 7. Promosi Event | Beranda + event unggulan (diatur admin), tombol bagikan WhatsApp/X, meta Open Graph |
+| 8. Dashboard & Laporan | `/dashboard` (ringkasan) dan `/dashboard/reports` (+ CSV) |
+| 9. Akun & Hak Akses | Peran admin / penyelenggara / wisatawan, kelola pengguna di `/dashboard/users` |
+
+Masyarakat umum bisa melihat semua event tanpa login; login hanya dibutuhkan untuk mendaftar.
+
+## Struktur
+```
+src/db/schema.ts        skema tabel (users, categories, locations, events, event_schedules, registrations)
+src/lib/actions.ts      semua server action (validasi zod + cek hak akses)
+src/lib/queries.ts      query baca data
+src/lib/auth.ts         sesi JWT, requireRole()
+src/app/                halaman publik + /dashboard/*
+scripts/seed.ts         data contoh
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Catatan
+- Waktu event disimpan sebagai jam dinding lokasi (WITA) tanpa konversi zona waktu.
+- Hak akses dicek di server pada setiap halaman dan action, bukan hanya di menu.
+- Pengecekan kuota dilakukan dalam satu statement SQL saat mendaftar.
+- Poster event memakai URL gambar (belum ada upload file). Kalau kosong, tampil gradien.
