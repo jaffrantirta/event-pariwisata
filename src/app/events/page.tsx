@@ -30,13 +30,13 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           <option value="">Semua lokasi</option>
           {locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
-          <span className="w-16 shrink-0">Dari</span>
-          <input type="date" name="from" defaultValue={sp.from} className="input" />
+        <label className="block min-w-0 text-xs font-medium text-slate-500">
+          Dari
+          <input type="date" name="from" defaultValue={sp.from} className="input mt-1 min-w-0" />
         </label>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
-          <span className="w-16 shrink-0">Sampai</span>
-          <input type="date" name="to" defaultValue={sp.to} className="input" />
+        <label className="block min-w-0 text-xs font-medium text-slate-500">
+          Sampai
+          <input type="date" name="to" defaultValue={sp.to} className="input mt-1 min-w-0" />
         </label>
         <label className="flex items-center gap-2 text-sm text-slate-600 sm:col-span-2 lg:col-span-4">
           <input type="checkbox" name="past" value="1" defaultChecked={sp.past === "1"} /> Tampilkan juga event yang sudah lewat
