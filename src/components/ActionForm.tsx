@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useLayoutEffect, useRef } from "react";
 import type { FormState } from "@/lib/actions";
 
 type Props = {
@@ -14,10 +14,25 @@ type Props = {
 };
 
 export function ActionForm({ action, children, submitLabel, className, resetOnSuccess, extra }: Props) {
-  const [state, formAction, pending] = useActionState(action, undefined);
   const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state?.ok && resetOnSuccess) ref.current?.reset();
+  const lastValues = useRef<FormData | null>(null);
+  const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+    lastValues.current = fd;
+    return action(prev, fd);
+  }, undefined);
+  useLayoutEffect(() => {
+    const form = ref.current;
+    if (!form) return;
+    if (state?.ok && resetOnSuccess) form.reset();
+    // React mengosongkan form setelah action selesai; kembalikan isian jika ditolak server.
+    if (state?.error && lastValues.current) {
+      for (const [name, value] of lastValues.current.entries()) {
+        const el = form.elements.namedItem(name);
+        if (typeof value !== "string" || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) continue;
+        if (el instanceof HTMLInputElement && (el.type === "password" || el.type === "hidden")) continue;
+        el.value = value;
+      }
+    }
   }, [state, resetOnSuccess]);
   return (
     <form ref={ref} action={formAction} className={className ?? "space-y-4"}>

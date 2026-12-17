@@ -245,8 +245,19 @@ export async function deleteScheduleAction(eventId: number, scheduleId: number) 
 
 export async function setRegistrationStatusAction(eventId: number, regId: number, status: "pending" | "confirmed" | "cancelled") {
   await assertCanManage(eventId);
-  await db.update(registrations).set({ status }).where(and(eq(registrations.id, regId), eq(registrations.eventId, eventId)));
+  // Memulihkan pendaftaran yang dibatalkan harus tetap memeriksa kuota (dalam satu statement SQL).
+  const res = (await db.execute(sql`
+    update registrations r set status = ${status}::reg_status
+    where r.id = ${regId} and r.event_id = ${eventId}
+      and (
+        r.status <> 'cancelled' or ${status} = 'cancelled'
+        or coalesce((select sum(o.tickets) from registrations o where o.event_id = r.event_id and o.status <> 'cancelled' and o.id <> r.id), 0) + r.tickets
+           <= (select capacity from events where id = r.event_id)
+      )
+    returning r.id
+  `)) as unknown as { rows: { id: number }[] };
   refresh();
+  if (res.rows.length === 0) redirect(`/dashboard/events/${eventId}/participants?error=kuota`);
 }
 
 /* ───────── Admin: kategori, lokasi, pengguna ───────── */

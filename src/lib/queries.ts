@@ -173,7 +173,7 @@ export async function getDashboardStats(user: { id: number; role: string }) {
 
   const [reg] = await db
     .select({
-      registrations: count(),
+      registrations: sql<number>`count(*) filter (where ${registrations.status} <> 'cancelled')::int`,
       tickets: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} <> 'cancelled'), 0)::int`,
       pending: sql<number>`count(*) filter (where ${registrations.status} = 'pending')::int`,
       revenue: sql<number>`coalesce(sum(${registrations.tickets} * ${events.price}) filter (where ${registrations.status} = 'confirmed'), 0)::int`,
