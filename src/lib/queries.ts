@@ -35,7 +35,10 @@ const eventCols = {
   locationName: locations.name,
   locationAddress: locations.address,
   locationCity: locations.city,
+  locationProvince: locations.province,
   locationMapUrl: locations.mapUrl,
+  locationLat: locations.latitude,
+  locationLng: locations.longitude,
   booked: bookedExpr,
 };
 
@@ -52,6 +55,7 @@ export type EventFilters = {
   q?: string;
   category?: string;
   location?: string;
+  city?: string;
   from?: string;
   to?: string;
   upcomingOnly?: boolean;
@@ -65,6 +69,7 @@ export async function listPublicEvents(f: EventFilters = {}, limit = 60) {
   }
   if (f.category) where.push(eq(events.categoryId, Number(f.category)));
   if (f.location) where.push(eq(events.locationId, Number(f.location)));
+  if (f.city) where.push(eq(locations.city, f.city));
   if (f.from) where.push(gte(events.endAt, new Date(`${f.from}T00:00:00Z`)));
   if (f.to) where.push(lte(events.startAt, new Date(`${f.to}T23:59:59Z`)));
   if (f.upcomingOnly) where.push(gte(events.endAt, nowWita()));
@@ -153,6 +158,11 @@ export async function getMyRegistration(eventId: number, userId: number) {
 
 export const listCategories = () => db.select().from(categories).orderBy(asc(categories.name));
 export const listLocations = () => db.select().from(locations).orderBy(asc(locations.name));
+
+export async function getLocationById(id: number) {
+  const [l] = await db.select().from(locations).where(eq(locations.id, id)).limit(1);
+  return l ?? null;
+}
 
 export async function listUsers() {
   return db.select({ id: users.id, name: users.name, email: users.email, role: users.role, createdAt: users.createdAt }).from(users).orderBy(desc(users.createdAt));

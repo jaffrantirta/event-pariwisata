@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
 import { getEventBySlug, getMyRegistration, listSchedules } from "@/lib/queries";
-import { fmtDate, fmtDateTime, fmtTime, nowWita, rupiah, statusLabel } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtTime, mapLink, nowWita, rupiah, statusLabel } from "@/lib/format";
 import { registerEventAction } from "@/lib/actions";
 import { ActionForm, Field } from "@/components/ActionForm";
+import { LeafletMap } from "@/components/LeafletMap";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function EventDetail({ params }: { params: Promise<{ slug: 
   const left = Math.max(0, e.capacity - e.booked);
   const pct = Math.min(100, Math.round((e.booked / e.capacity) * 100));
   const over = e.endAt < nowWita();
+  const mapHref = mapLink(e.locationMapUrl, e.locationLat, e.locationLng);
   const h = await headers();
   const url = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}/events/${e.slug}`;
   const shareText = encodeURIComponent(`${e.title} — ${fmtDate(e.startAt)} di ${e.locationName ?? ""}\n${url}`);
@@ -77,8 +79,11 @@ export default async function EventDetail({ params }: { params: Promise<{ slug: 
           <h2 className="mt-8 text-lg font-semibold">Lokasi</h2>
           <div className="card mt-2 p-4 text-sm">
             <p className="font-medium">{e.locationName ?? "-"}</p>
-            <p className="text-slate-600">{[e.locationAddress, e.locationCity].filter(Boolean).join(", ")}</p>
-            {e.locationMapUrl && <a href={e.locationMapUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-medium text-brand-700 hover:underline">Buka di peta ↗</a>}
+            <p className="text-slate-600">{[e.locationAddress, e.locationCity, e.locationProvince].filter(Boolean).join(", ")}</p>
+            {e.locationLat !== null && e.locationLng !== null && (
+              <LeafletMap point={{ lat: e.locationLat, lng: e.locationLng }} label={`Peta ${e.locationName ?? "lokasi event"}`} className="mt-3 h-72" />
+            )}
+            {mapHref && <a href={mapHref} target="_blank" rel="noreferrer" className="mt-2 inline-block font-medium text-brand-700 hover:underline">Buka di Google Maps ↗</a>}
           </div>
         </div>
 

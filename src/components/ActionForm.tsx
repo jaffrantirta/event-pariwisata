@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useLayoutEffect, useRef } from "react";
+import { Fragment, useActionState, useLayoutEffect, useRef } from "react";
 import type { FormState } from "@/lib/actions";
 
 type Props = {
@@ -16,14 +16,14 @@ type Props = {
 export function ActionForm({ action, children, submitLabel, className, resetOnSuccess, extra }: Props) {
   const ref = useRef<HTMLFormElement>(null);
   const lastValues = useRef<FormData | null>(null);
-  const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+  const [state, formAction, pending] = useActionState(async (prev: FormState & { resets: number }, fd: FormData) => {
     lastValues.current = fd;
-    return action(prev, fd);
-  }, undefined);
+    const res = await action(prev, fd);
+    return { ...res, resets: prev.resets + (res?.ok && resetOnSuccess ? 1 : 0) };
+  }, { resets: 0 });
   useLayoutEffect(() => {
     const form = ref.current;
     if (!form) return;
-    if (state?.ok && resetOnSuccess) form.reset();
     // React mengosongkan form setelah action selesai; kembalikan isian jika ditolak server.
     if (state?.error && lastValues.current) {
       for (const [name, value] of lastValues.current.entries()) {
@@ -33,10 +33,11 @@ export function ActionForm({ action, children, submitLabel, className, resetOnSu
         el.value = value;
       }
     }
-  }, [state, resetOnSuccess]);
+  }, [state]);
   return (
     <form ref={ref} action={formAction} className={className ?? "space-y-4"}>
-      {children}
+      {/* key baru = isian dipasang ulang, termasuk state di dalam field */}
+      <Fragment key={state.resets}>{children}</Fragment>
       {state?.error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
       {state?.ok && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{state.ok}</p>}
       <div className="flex items-center gap-2">

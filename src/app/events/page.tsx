@@ -6,7 +6,7 @@ import { listCategories, listLocations, listPublicEvents } from "@/lib/queries";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Jelajahi Event" };
 
-type SP = { q?: string; category?: string; location?: string; from?: string; to?: string; past?: string };
+type SP = { q?: string; category?: string; location?: string; city?: string; from?: string; to?: string; past?: string };
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -16,15 +16,20 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
     listLocations(),
     badRange ? Promise.resolve([]) : listPublicEvents({ ...sp, upcomingOnly: sp.past !== "1" }),
   ]);
+  const cities = [...new Set(locs.map((l) => l.city))].sort();
   const filtered = Object.values(sp).some(Boolean);
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <h1 className="text-2xl font-bold">Jelajahi Event</h1>
-      <form className="card mt-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
-        <input name="q" defaultValue={sp.q} placeholder="Nama / kata kunci" className="input lg:col-span-2" />
+      <form className="card mt-4 grid gap-3 p-4 items-end sm:grid-cols-2 lg:grid-cols-4">
+        <input name="q" defaultValue={sp.q} placeholder="Nama / kata kunci" className="input" />
         <select name="category" defaultValue={sp.category ?? ""} className="input">
           <option value="">Semua kategori</option>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <select name="city" defaultValue={sp.city ?? ""} className="input" aria-label="Kabupaten/kota">
+          <option value="">Semua kabupaten/kota</option>
+          {cities.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <select name="location" defaultValue={sp.location ?? ""} className="input">
           <option value="">Semua lokasi</option>
@@ -38,10 +43,10 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           Sampai
           <input type="date" name="to" defaultValue={sp.to} className="input mt-1 min-w-0" />
         </label>
-        <label className="flex items-center gap-2 text-sm text-slate-600 sm:col-span-2 lg:col-span-4">
+        <label className="flex items-center gap-2 text-sm text-slate-600 lg:py-2">
           <input type="checkbox" name="past" value="1" defaultChecked={sp.past === "1"} /> Tampilkan juga event yang sudah lewat
         </label>
-        <div className="flex gap-2 sm:col-span-2">
+        <div className="flex gap-2">
           <button className="btn flex-1">Terapkan</button>
           {filtered && <Link href="/events" className="btn-outline">Reset</Link>}
         </div>

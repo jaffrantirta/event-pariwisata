@@ -43,3 +43,7 @@ export const statusLabel = {
   pending: "Menunggu",
   confirmed: "Terkonfirmasi",
 } as const;
+
+/** Link peta manual, atau Google Maps dari koordinat bila link kosong */
+export const mapLink = (url: string | null, lat: number | null, lng: number | null) =>
+  url ?? (lat !== null && lng !== null ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}` : null);

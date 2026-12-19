@@ -53,10 +53,10 @@ async function main() {
   const [ubud, sanur, gwk, kuta] = await db
     .insert(s.locations)
     .values([
-      { name: "Puri Saren Agung Ubud", address: "Jl. Raya Ubud", city: "Gianyar", mapUrl: "https://maps.google.com/?q=Puri+Saren+Ubud" },
-      { name: "Pantai Sanur", address: "Jl. Danau Tamblingan", city: "Denpasar", mapUrl: "https://maps.google.com/?q=Pantai+Sanur" },
-      { name: "Garuda Wisnu Kencana", address: "Ungasan", city: "Badung", mapUrl: "https://maps.google.com/?q=GWK+Bali" },
-      { name: "Beachwalk Kuta", address: "Jl. Pantai Kuta", city: "Badung", mapUrl: "https://maps.google.com/?q=Beachwalk+Kuta" },
+      { name: "Puri Saren Agung Ubud", address: "Jl. Raya Ubud", province: "Bali", city: "Kabupaten Gianyar", latitude: -8.5069, longitude: 115.2625, mapUrl: "https://maps.google.com/?q=Puri+Saren+Ubud" },
+      { name: "Pantai Sanur", address: "Jl. Danau Tamblingan", province: "Bali", city: "Kota Denpasar", latitude: -8.675, longitude: 115.264, mapUrl: "https://maps.google.com/?q=Pantai+Sanur" },
+      { name: "Garuda Wisnu Kencana", address: "Ungasan", province: "Bali", city: "Kabupaten Badung", latitude: -8.8104, longitude: 115.1676, mapUrl: "https://maps.google.com/?q=GWK+Bali" },
+      { name: "Beachwalk Kuta", address: "Jl. Pantai Kuta", province: "Bali", city: "Kabupaten Badung", latitude: -8.7167, longitude: 115.169, mapUrl: "https://maps.google.com/?q=Beachwalk+Kuta" },
     ])
     .returning();
 
