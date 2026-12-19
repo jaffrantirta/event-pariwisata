@@ -5,6 +5,7 @@ import {
   text,
   integer,
   boolean,
+  doublePrecision,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -34,7 +35,10 @@ export const locations = pgTable("locations", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   address: text("address"),
-  city: text("city").notNull(),
+  province: text("province"), // kosong untuk data lama sebelum ada dropdown wilayah
+  city: text("city").notNull(), // nama kabupaten/kota
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
   mapUrl: text("map_url"),
 });
 
@@ -99,4 +103,5 @@ export const registrationsRelations = relations(registrations, ({ one }) => ({
 
 export type User = typeof users.$inferSelect;
 export type Event = typeof events.$inferSelect;
+export type Location = typeof locations.$inferSelect;
 export type Role = User["role"];

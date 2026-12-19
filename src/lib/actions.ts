@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import { createSession, destroySession, requireRole, requireStaff, requireUser } from "./auth";
 import { nowWita, parseLocalInput, slugify } from "./format";
+import { regenciesOf } from "./wilayah";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -280,15 +281,48 @@ export async function deleteCategoryAction(id: number) {
   refresh();
 }
 
-export async function addLocationAction(_: FormState, fd: FormData): Promise<FormState> {
+/** Koordinat opsional: string kosong → null */
+const coord = (max: number, message: string) =>
+  z.string().transform((v, ctx) => {
+    if (!v) return null;
+    const n = Number(v);
+    if (Number.isFinite(n) && Math.abs(n) <= max) return n;
+    ctx.addIssue({ code: "custom", message });
+    return z.NEVER;
+  });
+
+const locationSchema = z
+  .object({
+    name: z.string().min(3, "Nama lokasi minimal 3 karakter"),
+    address: z.string(),
+    province: z.string().min(1, "Pilih provinsi"),
+    city: z.string().min(1, "Pilih kabupaten/kota"),
+    latitude: coord(90, "Latitude harus angka antara -90 dan 90"),
+    longitude: coord(180, "Longitude harus angka antara -180 dan 180"),
+    mapUrl: z.string().regex(/^https?:\/\//, "Link peta harus diawali http(s)://").or(z.literal("")),
+  })
+  .refine((d) => regenciesOf(d.province).includes(d.city), { message: "Kabupaten/kota tidak sesuai dengan provinsi" })
+  .refine((d) => (d.latitude === null) === (d.longitude === null), { message: "Isi latitude dan longitude, atau kosongkan keduanya" });
+
+export async function saveLocationAction(id: number | null, _: FormState, fd: FormData): Promise<FormState> {
   await requireRole("admin");
-  const name = str(fd, "name");
-  const city = str(fd, "city");
-  const mapUrl = str(fd, "mapUrl");
-  if (name.length < 3) return { error: "Nama lokasi minimal 3 karakter" };
-  if (!city) return { error: "Kota/kabupaten wajib diisi" };
-  if (mapUrl && !/^https?:\/\//.test(mapUrl)) return { error: "Link peta harus diawali http(s)://" };
-  await db.insert(locations).values({ name, city, address: str(fd, "address") || null, mapUrl: mapUrl || null });
+  const parsed = locationSchema.safeParse({
+    name: str(fd, "name"),
+    address: str(fd, "address"),
+    province: str(fd, "province"),
+    city: str(fd, "city"),
+    latitude: str(fd, "latitude"),
+    longitude: str(fd, "longitude"),
+    mapUrl: str(fd, "mapUrl"),
+  });
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const values = { ...parsed.data, address: parsed.data.address || null, mapUrl: parsed.data.mapUrl || null };
+  if (id) {
+    await db.update(locations).set(values).where(eq(locations.id, id));
+    refresh();
+    redirect("/dashboard/locations");
+  }
+  await db.insert(locations).values(values);
   refresh();
   return { ok: "Lokasi ditambahkan" };
 }

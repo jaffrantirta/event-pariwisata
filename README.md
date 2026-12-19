@@ -33,11 +33,11 @@ Tugas SIM Pariwisata · Kelompok 2. Aplikasi web untuk mengelola dan mempromosik
 | Fitur di dokumen | Implementasi |
 |---|---|
 | 1. Manajemen Event | `/dashboard/events` (tambah, ubah, hapus, status draf/terbit/batal) |
-| 2. Pencarian & Kategori | `/events` — filter nama, kategori, lokasi, rentang tanggal |
+| 2. Pencarian & Kategori | `/events` — filter nama, kategori, kabupaten/kota, lokasi, rentang tanggal |
 | 3. Informasi Detail Event | `/events/[slug]` — deskripsi, rundown, lokasi + peta, harga, kuota, penyelenggara |
 | 4. Pendaftaran Online | Form di halaman detail; event gratis langsung terkonfirmasi, berbayar menunggu konfirmasi |
 | 5. Manajemen Peserta | `/dashboard/events/[id]/participants` — konfirmasi/batalkan, unduh CSV |
-| 6. Jadwal & Lokasi | Rundown per event (`.../schedule`), master lokasi di `/dashboard/locations` |
+| 6. Jadwal & Lokasi | Rundown per event (`.../schedule`), master lokasi di `/dashboard/locations` (dropdown provinsi → kabupaten/kota, titik peta Leaflet) |
 | 7. Promosi Event | Beranda + event unggulan (diatur admin), tombol bagikan WhatsApp/X, meta Open Graph |
 | 8. Dashboard & Laporan | `/dashboard` (ringkasan) dan `/dashboard/reports` (+ CSV) |
 | 9. Akun & Hak Akses | Peran admin / penyelenggara / wisatawan, kelola pengguna di `/dashboard/users` |
@@ -51,6 +51,7 @@ src/lib/actions.ts      semua server action (validasi zod + cek hak akses)
 src/lib/queries.ts      query baca data
 src/lib/auth.ts         sesi JWT, requireRole()
 src/app/                halaman publik + /dashboard/*
+src/data/wilayah.json   38 provinsi & 514 kabupaten/kota (sumber: wilayah.id)
 scripts/seed.ts         data contoh
 ```
 
