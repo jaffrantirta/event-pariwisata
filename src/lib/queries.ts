@@ -1,11 +1,13 @@
 import "server-only";
-import { and, asc, desc, eq, gte, ilike, lte, or, sql, count, type SQL } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, gt, gte, ilike, isNull, lte, or, sql, count, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
   categories,
   eventSchedules,
   events,
   locations,
+  passwordResetTokens,
   registrations,
   users,
 } from "@/db/schema";
@@ -115,6 +117,7 @@ export async function listParticipants(eventId: number) {
       tickets: registrations.tickets,
       note: registrations.note,
       status: registrations.status,
+      checkedInAt: registrations.checkedInAt,
       createdAt: registrations.createdAt,
       name: users.name,
       email: users.email,
@@ -132,19 +135,65 @@ export async function listMyRegistrations(userId: number) {
       id: registrations.id,
       code: registrations.code,
       tickets: registrations.tickets,
+      note: registrations.note,
       status: registrations.status,
+      checkedInAt: registrations.checkedInAt,
       createdAt: registrations.createdAt,
+      eventId: events.id,
       eventTitle: events.title,
       eventSlug: events.slug,
+      eventImageUrl: events.imageUrl,
       startAt: events.startAt,
+      endAt: events.endAt,
       price: events.price,
+      categoryName: categories.name,
       locationName: locations.name,
+      locationAddress: locations.address,
+      locationCity: locations.city,
     })
     .from(registrations)
     .innerJoin(events, eq(registrations.eventId, events.id))
+    .leftJoin(categories, eq(events.categoryId, categories.id))
     .leftJoin(locations, eq(events.locationId, locations.id))
     .where(eq(registrations.userId, userId))
     .orderBy(desc(registrations.createdAt));
+}
+
+export async function getRegistrationTicketById(regId: number) {
+  const [r] = await db
+    .select({
+      id: registrations.id,
+      code: registrations.code,
+      tickets: registrations.tickets,
+      note: registrations.note,
+      status: registrations.status,
+      checkedInAt: registrations.checkedInAt,
+      createdAt: registrations.createdAt,
+      userId: registrations.userId,
+      userName: users.name,
+      userEmail: users.email,
+      userPhone: users.phone,
+      eventId: events.id,
+      eventTitle: events.title,
+      eventSlug: events.slug,
+      eventImageUrl: events.imageUrl,
+      organizerId: events.organizerId,
+      startAt: events.startAt,
+      endAt: events.endAt,
+      price: events.price,
+      categoryName: categories.name,
+      locationName: locations.name,
+      locationAddress: locations.address,
+      locationCity: locations.city,
+    })
+    .from(registrations)
+    .innerJoin(users, eq(registrations.userId, users.id))
+    .innerJoin(events, eq(registrations.eventId, events.id))
+    .leftJoin(categories, eq(events.categoryId, categories.id))
+    .leftJoin(locations, eq(events.locationId, locations.id))
+    .where(eq(registrations.id, regId))
+    .limit(1);
+  return r ?? null;
 }
 
 export async function getMyRegistration(eventId: number, userId: number) {
@@ -154,6 +203,23 @@ export async function getMyRegistration(eventId: number, userId: number) {
     .where(and(eq(registrations.eventId, eventId), eq(registrations.userId, userId)))
     .limit(1);
   return r ?? null;
+}
+
+export async function isValidPasswordResetToken(rawToken: string): Promise<boolean> {
+  if (!rawToken || rawToken.length < 16) return false;
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const [row] = await db
+    .select({ id: passwordResetTokens.id })
+    .from(passwordResetTokens)
+    .where(
+      and(
+        eq(passwordResetTokens.tokenHash, tokenHash),
+        isNull(passwordResetTokens.usedAt),
+        gt(passwordResetTokens.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 export const listCategories = () => db.select().from(categories).orderBy(asc(categories.name));
@@ -185,8 +251,9 @@ export async function getDashboardStats(user: { id: number; role: string }) {
     .select({
       registrations: sql<number>`count(*) filter (where ${registrations.status} <> 'cancelled')::int`,
       tickets: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} <> 'cancelled'), 0)::int`,
+      checkedIn: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
       pending: sql<number>`count(*) filter (where ${registrations.status} = 'pending')::int`,
-      revenue: sql<number>`coalesce(sum(${registrations.tickets} * ${events.price}) filter (where ${registrations.status} = 'confirmed'), 0)::int`,
+      revenue: sql<number>`coalesce(sum(${registrations.tickets} * ${events.price}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::int`,
     })
     .from(registrations)
     .innerJoin(events, eq(registrations.eventId, events.id))
@@ -214,6 +281,7 @@ export async function getEventReport(user: { id: number; role: string }) {
       locationName: locations.name,
       pending: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'pending'), 0)::int`,
       confirmed: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'confirmed'), 0)::int`,
+      checkedIn: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
       cancelled: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'cancelled'), 0)::int`,
     })
     .from(events)
@@ -224,4 +292,3 @@ export async function getEventReport(user: { id: number; role: string }) {
     .groupBy(events.id, categories.name, locations.name)
     .orderBy(desc(events.startAt));
 }
-

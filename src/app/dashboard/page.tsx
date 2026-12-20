@@ -29,9 +29,10 @@ export default async function DashboardHome() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Total event" value={s.events.total} sub={`${s.events.published} terbit · ${s.events.draft} draf`} />
         <Stat label="Event mendatang" value={s.events.upcoming} />
-        <Stat label="Peserta (tiket aktif)" value={s.regs.tickets} sub={`${s.regs.registrations} pendaftaran`} />
+        <Stat label="Peserta (tiket aktif)" value={s.regs.tickets} sub={`${s.regs.registrations} pendaftaran · ${s.regs.checkedIn} check-in`} />
+        <Stat label="Tiket sudah check-in" value={s.regs.checkedIn} />
         <Stat label="Menunggu konfirmasi" value={s.regs.pending} />
-        <Stat label="Pendapatan terkonfirmasi" value={rupiah(s.regs.revenue)} />
+        <Stat label="Pendapatan aktif" value={rupiah(s.regs.revenue)} />
         {s.userCount !== null && <Stat label="Pengguna terdaftar" value={s.userCount} />}
       </div>
       <section className="card">

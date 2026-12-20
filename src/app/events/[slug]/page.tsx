@@ -14,10 +14,12 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const e = await getEventBySlug((await params).slug);
   if (!e || e.status !== "published") return { title: "Event tidak ditemukan" };
+  const baseUrl = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const ogImage = e.imageUrl ? (e.imageUrl.startsWith("/") ? `${baseUrl}${e.imageUrl}` : e.imageUrl) : undefined;
   return {
     title: e.title,
     description: e.description.slice(0, 160),
-    openGraph: { title: e.title, description: e.description.slice(0, 160), images: e.imageUrl ? [e.imageUrl] : undefined },
+    openGraph: { title: e.title, description: e.description.slice(0, 160), images: ogImage ? [ogImage] : undefined },
   };
 }
 
@@ -107,10 +109,17 @@ export default async function EventDetail({ params }: { params: Promise<{ slug: 
             ) : user.role !== "visitor" ? (
               <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">Pendaftaran peserta khusus akun wisatawan.</p>
             ) : mine && mine.status !== "cancelled" ? (
-              <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+              <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
                 <p className="font-semibold">Kamu sudah terdaftar ({statusLabel[mine.status]})</p>
-                <p>Kode: <span className="font-mono">{mine.code}</span> · {mine.tickets} tiket</p>
-                <Link href="/my-registrations" className="mt-1 inline-block font-medium underline">Lihat pendaftaran saya</Link>
+                <p>Kode: <span className="font-mono font-semibold">{mine.code}</span> · {mine.tickets} tiket</p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link href={`/my-registrations/${mine.id}`} className="btn !px-3 !py-1.5 text-xs">
+                    Lihat E-Tiket &amp; Barcode
+                  </Link>
+                  <Link href="/my-registrations" className="text-xs font-medium underline">
+                    Pendaftaran saya
+                  </Link>
+                </div>
               </div>
             ) : left === 0 ? (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-center text-sm font-medium text-red-700">Kuota penuh</p>
