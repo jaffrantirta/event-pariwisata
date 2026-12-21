@@ -9,13 +9,25 @@ import {
   events,
   locations,
   passwordResetTokens,
+  payments,
   registrations,
   users,
+  type Payment,
 } from "@/db/schema";
 import { nowWita } from "./format";
 
 // Jumlah tiket terdaftar (tidak termasuk yang dibatalkan)
 const bookedExpr = sql<number>`coalesce((select sum(${registrations.tickets}) from ${registrations} where ${registrations.eventId} = ${events.id} and ${registrations.status} <> 'cancelled'), 0)::int`;
+
+// Harga saat mendaftar. Data lama yang belum menyimpannya memakai harga event.
+const unitPriceExpr = sql<number>`coalesce(${registrations.unitPrice}, ${events.price})`;
+// bigint karena total bisa melewati batas integer
+const revenueExpr = sql<number>`coalesce(sum(${registrations.tickets}::bigint * ${unitPriceExpr}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::bigint`.mapWith(Number);
+
+// Pembayaran terakhir untuk kode tiket yang sedang berlaku
+const paymentStatusExpr = sql<Payment["status"] | null>`(select ${payments.status} from ${payments} where ${payments.registrationId} = ${registrations.id} and ${payments.registrationCode} = ${registrations.code} order by ${payments.id} desc limit 1)`;
+// Uang yang sudah masuk, tetapi tiketnya batal atau diganti pendaftaran baru
+const refundDueExpr = sql<number>`(select coalesce(sum(${payments.amount}), 0) from ${payments} where ${payments.registrationId} = ${registrations.id} and ${payments.status} = 'paid' and (${registrations.status} = 'cancelled' or ${payments.registrationCode} <> ${registrations.code}))`.mapWith(Number);
 
 const eventCols = {
   id: events.id,
@@ -135,6 +147,8 @@ export async function listParticipants(eventId: number) {
       status: registrations.status,
       checkedInAt: registrations.checkedInAt,
       createdAt: registrations.createdAt,
+      paymentStatus: paymentStatusExpr,
+      refundDue: refundDueExpr,
       name: users.name,
       email: users.email,
       phone: users.phone,
@@ -161,7 +175,8 @@ export async function listMyRegistrations(userId: number) {
       eventImageUrl: events.imageUrl,
       startAt: events.startAt,
       endAt: events.endAt,
-      price: events.price,
+      price: unitPriceExpr,
+      paymentStatus: paymentStatusExpr,
       categoryName: categories.name,
       locationName: locations.name,
       locationAddress: locations.address,
@@ -196,7 +211,8 @@ export async function getRegistrationTicketById(regId: number) {
       organizerId: events.organizerId,
       startAt: events.startAt,
       endAt: events.endAt,
-      price: events.price,
+      price: unitPriceExpr,
+      paymentStatus: paymentStatusExpr,
       categoryName: categories.name,
       locationName: locations.name,
       locationAddress: locations.address,
@@ -297,8 +313,7 @@ export async function getDashboardStats(user: { id: number; role: string }) {
       tickets: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} <> 'cancelled'), 0)::int`,
       checkedIn: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
       pending: sql<number>`count(*) filter (where ${registrations.status} = 'pending')::int`,
-      // bigint karena total bisa melewati batas integer
-      revenue: sql<number>`coalesce(sum(${registrations.tickets}::bigint * ${events.price}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::bigint`.mapWith(Number),
+      revenue: revenueExpr,
     })
     .from(registrations)
     .innerJoin(events, eq(registrations.eventId, events.id))
@@ -328,6 +343,7 @@ export async function getEventReport(user: { id: number; role: string }) {
       confirmed: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'confirmed'), 0)::int`,
       checkedIn: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
       cancelled: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'cancelled'), 0)::int`,
+      revenue: revenueExpr,
     })
     .from(events)
     .leftJoin(registrations, eq(registrations.eventId, events.id))

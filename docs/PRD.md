@@ -6,7 +6,7 @@
 |---|---|
 | Versi dokumen | 1.1 (draf), disesuaikan dengan dokumen arsitektur teknologi |
 | Tanggal | 20 Desember 2026 |
-| Status produk | Sembilan modul utama sudah dibangun. Tiket QR dan check-in (7.10), unggah gambar (7.13), serta lupa password (bagian dari 7.14) juga sudah ada. Petugas, Midtrans, dan login Google **belum dibuat**. Test case UAT belum selesai disusun |
+| Status produk | Sembilan modul utama sudah dibangun. Tiket QR dan check-in (7.10), unggah gambar (7.13), serta lupa password (bagian dari 7.14) juga sudah ada. Pembayaran Midtrans (7.12) sudah ada. Petugas dan login Google **belum dibuat**. Test case UAT belum selesai disusun |
 | Dokumen terkait | [README](../README.md), [Wireframe di Figma](https://www.figma.com/design/ZuFIQNTR1Y3cOdGwuZVS8W/Untitled?node-id=0-1) |
 
 PRD ini disusun dari aplikasi yang sudah ada dan dokumen arsitektur teknologi. Bagian bertanda **(asumsi)** tidak tertulis di kedua sumber itu, sehingga perlu disetujui tim.
@@ -37,7 +37,7 @@ Target ini usulan **(asumsi)** dan bisa disesuaikan dengan ketentuan dosen atau 
 | Peran | Kebutuhan utama | Status |
 |---|---|---|
 | Pengunjung (tanpa login) | Mencari dan melihat event | Ada |
-| Wisatawan | Mendaftar event, membayar, dan memegang tiket | Ada, kecuali pembayaran |
+| Wisatawan | Mendaftar event, membayar, dan memegang tiket | Ada |
 | Penyelenggara | Mempublikasikan event dan mengelola pesertanya | Ada |
 | Petugas | Memindai tiket dan mencatat kehadiran di lokasi | Belum dibuat |
 | Admin | Mengawasi seluruh event, data master, dan pengguna | Ada |
@@ -46,7 +46,7 @@ Target ini usulan **(asumsi)** dan bisa disesuaikan dengan ketentuan dosen atau 
 |---|:---:|:---:|:---:|:---:|:---:|
 | Melihat dan mencari event terbit | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Mendaftar event dan membatalkan pendaftaran sendiri | – | ✓ | – | – | – |
-| Membayar * | – | ✓ | – | – | – |
+| Membayar | – | ✓ | – | – | – |
 | Melihat tiket QR sendiri | – | ✓ | – | – | – |
 | Memindai tiket dan check-in | – | – | Event tugasnya * | Miliknya | Semua |
 | Menugaskan petugas ke event * | – | – | – | Miliknya | Semua |
@@ -60,12 +60,11 @@ Target ini usulan **(asumsi)** dan bisa disesuaikan dengan ketentuan dosen atau 
 
 ## 5. Ruang lingkup
 
-**Sudah dibangun:** sembilan modul di bagian 7.1 s.d. 7.9, serta tiket QR dan check-in oleh admin dan penyelenggara (7.10).
+**Sudah dibangun:** sembilan modul di bagian 7.1 s.d. 7.9, tiket QR dan check-in oleh admin dan penyelenggara (7.10), serta pembayaran Midtrans (7.12).
 
 **Termasuk, tetapi belum dibuat:**
 
 - Peran petugas.
-- Pembayaran tiket lewat Midtrans.
 - Login dengan akun Google.
 
 **Tidak termasuk:**
@@ -80,7 +79,7 @@ Target ini usulan **(asumsi)** dan bisa disesuaikan dengan ketentuan dosen atau 
 
 Langkah bertanda * belum dibuat.
 
-**Wisatawan:** cari event → buka detail → login atau daftar akun → isi jumlah tiket → bayar lewat Midtrans jika berbayar * → buka tiket QR → tunjukkan QR di lokasi.
+**Wisatawan:** cari event → buka detail → login atau daftar akun → isi jumlah tiket → bayar lewat Midtrans jika berbayar → buka tiket QR → tunjukkan QR di lokasi.
 
 **Penyelenggara:** buat event (draf) → isi rundown → terbitkan → tugaskan petugas * → pantau peserta → pindai tiket di lokasi → unduh daftar peserta → lihat laporan.
 
@@ -92,7 +91,7 @@ Alur yang sudah ada, dari event dibuat sampai masuk laporan, perlu diuji secara 
 
 ### Status pendaftaran
 
-Diagram ini menggambarkan kondisi target. Saat ini belum ada transisi Midtrans, sehingga event berbayar dikonfirmasi manual oleh pengelola.
+Jika kunci Midtrans tidak diisi, event berbayar dikonfirmasi manual oleh pengelola. Pembayaran yang menyusul lunas setelah gagal atau kedaluwarsa mengaktifkan lagi pendaftarannya selama kuota masih ada.
 
 ```mermaid
 stateDiagram-v2
@@ -145,7 +144,7 @@ Wireframe untuk login, Pendaftaran Saya, halaman penyelenggara, dan halaman pind
 
 Prioritas: **P0** wajib, **P1** penting, **P2** pelengkap. Pembagian ini usulan **(asumsi)**.
 
-Bagian 7.1 s.d. 7.10 dan 7.13 **sudah dibangun**, begitu juga lupa password di 7.14. Sisanya **belum dibuat**. Di aplikasi, status Terkonfirmasi ditulis **Terdaftar** dan SudahCheckIn ditulis **Check-in**.
+Bagian 7.1 s.d. 7.10, 7.12, dan 7.13 **sudah dibangun**, begitu juga lupa password di 7.14. Sisanya **belum dibuat**. Di aplikasi, status Terkonfirmasi ditulis **Terdaftar** dan SudahCheckIn ditulis **Check-in**.
 
 ### 7.1 Akun dan hak akses
 
@@ -260,7 +259,7 @@ Pemindaian dilakukan admin dan penyelenggara. Peran petugas (7.11) belum dibuat.
 | F-PTG-2 | Penyelenggara menugaskan petugas ke event miliknya **(asumsi)** | P1 |
 | F-PTG-3 | Petugas hanya bisa membuka halaman pindai untuk event tugasnya, bukan dashboard atau laporan | P0 |
 
-### 7.12 Pembayaran Midtrans (belum dibuat)
+### 7.12 Pembayaran Midtrans
 
 | ID | Kebutuhan | Prioritas |
 |---|---|---|
@@ -293,7 +292,7 @@ Pemindaian dilakukan admin dan penyelenggara. Peran petugas (7.11) belum dibuat.
 
 1. Satu akun hanya punya satu pendaftaran per event.
 2. Tiket Menunggu dan Terkonfirmasi sama-sama memakai kuota. Tiket Dibatalkan tidak.
-3. Pendapatan = tiket terkonfirmasi × harga event **saat ini**. Setelah Midtrans dibuat, pendapatan memakai harga saat mendaftar.
+3. Pendapatan = tiket terkonfirmasi × harga saat mendaftar. Pendaftaran lama yang belum menyimpan harga memakai harga event saat ini.
 4. Menghapus event ikut menghapus jadwal dan pendaftarannya.
 5. Menghapus pengguna ikut menghapus event dan pendaftarannya.
 6. Menghapus kategori atau lokasi tidak menghapus event. Kolom terkait di event menjadi kosong.
@@ -301,7 +300,7 @@ Pemindaian dilakukan admin dan penyelenggara. Peran petugas (7.11) belum dibuat.
 
 8. Tiket hanya terbit untuk pendaftaran Terkonfirmasi.
 9. Satu pendaftaran punya satu kode e-tiket. Satu kali scan mencatat kehadiran untuk semua tiket di pendaftaran itu.
-10. (Belum dibuat) Status lunas hanya berasal dari webhook yang lolos verifikasi, bukan dari halaman yang dibuka pengguna setelah membayar.
+10. Status lunas hanya berasal dari webhook yang lolos verifikasi, bukan dari halaman yang dibuka pengguna setelah membayar.
 11. Pendaftaran yang tiketnya sudah dipakai check-in tidak bisa dibatalkan, kecuali check-in-nya dibatalkan pengelola lebih dulu.
 
 ## 9. Kebutuhan nonfungsional
@@ -325,7 +324,8 @@ Pemindaian dilakukan admin dan penyelenggara. Peran petugas (7.11) belum dibuat.
 | `locations` | Tempat, wilayah, koordinat | Punya banyak event |
 | `events` | Data event, harga, kapasitas, status | Milik satu penyelenggara |
 | `event_schedules` | Sesi rundown | Milik satu event |
-| `registrations` | Tiket, kode, status, waktu check-in, pemindai | Menghubungkan pengguna dan event |
+| `payments` | Nomor order, jumlah, status, batas waktu, dan waktu bayar | Milik satu pendaftaran |
+| `registrations` | Tiket, harga saat mendaftar, kode, status, waktu check-in, pemindai | Menghubungkan pengguna dan event |
 
 **Perubahan data yang dibutuhkan fitur baru (usulan):**
 
@@ -333,8 +333,6 @@ Pemindaian dilakukan admin dan penyelenggara. Peran petugas (7.11) belum dibuat.
 |---|---|
 | `users` | Peran `petugas`, ID akun Google, dan `password_hash` boleh kosong |
 | `event_staff` (baru) | Penugasan petugas ke event |
-| `payments` (baru) | Nomor order, jumlah, status, dan waktu bayar dari Midtrans |
-| `registrations` | Harga saat mendaftar |
 | `password_resets` (baru) | Hash token, batas waktu, waktu dipakai |
 
 **Arsitektur teknologi:**
@@ -348,7 +346,7 @@ Pemindaian dilakukan admin dan penyelenggara. Peran petugas (7.11) belum dibuat.
 | Autentikasi | Email dan password, JWT di cookie, bcrypt | Ada |
 | Login sosial | Google OAuth | Belum dibuat |
 | Tiket | QR dan barcode (`bwip-js`), pemindai kamera (`jsqr`, `@zxing/library`) | Ada |
-| Pembayaran | Midtrans dan webhook | Belum dibuat |
+| Pembayaran | Midtrans Snap dan webhook | Ada |
 | Gambar | PostgreSQL (`uploaded_images`) | Ada |
 | Email | Layanan pengirim email, belum dipilih | Belum dibuat |
 
@@ -367,7 +365,7 @@ Temuan berikut berasal dari pembacaan kode, belum diuji langsung.
 | 5 | Siapa pun bisa mendaftar sebagai penyelenggara dan langsung menerbitkan event | Risiko event palsu | Tambahkan persetujuan admin |
 | 6 | Semua waktu berlabel WITA, padahal lokasi mencakup seluruh Indonesia | Jam event di zona WIB dan WIT bisa membingungkan | Simpan zona waktu per lokasi |
 | 7 | Pembatalan event tidak mengubah pendaftaran dan tidak memberi tahu peserta | Peserta tidak tahu event batal | Tampilkan status event di Pendaftaran Saya |
-| 8 | Mengubah harga event ikut mengubah pendapatan dari pendaftaran lama | Laporan bisa keliru | Simpan harga saat mendaftar (F-BYR-2) |
+| 8 | (Selesai) Mengubah harga event ikut mengubah pendapatan dari pendaftaran lama | – | Harga disimpan saat mendaftar (F-BYR-2) |
 | 9 | Daftar event publik dibatasi 60 tanpa halaman berikutnya | Event ke-61 dan seterusnya tidak terlihat tanpa filter | Tambahkan paginasi |
 
 ## 12. Rencana pengembangan (usulan)
@@ -377,7 +375,7 @@ Temuan berikut berasal dari pembacaan kode, belum diuji langsung.
 | 1 | Perbaiki celah 1 s.d. 4 | – |
 | 2 | Peran petugas (tiket QR dan check-in sudah ada) | – |
 | 3 | Unggah gambar (selesai) | – |
-| 4 | Pembayaran | Akun Midtrans, mulai dari mode sandbox |
+| 4 | Pembayaran (kode selesai, perlu uji sandbox) | Akun Midtrans, mulai dari mode sandbox |
 | 5 | Login Google dan pemulihan password | Kredensial Google OAuth dan layanan email |
 | 6 | Susun test case untuk semua fitur, jalankan UAT dan usability testing, lalu tindak lanjuti temuannya | Responden |
 | Berikutnya | Celah 5, 6, 7, dan 9, serta ubah sesi rundown | – |
@@ -388,8 +386,8 @@ Celah 8 selesai bersama tahap 4.
 
 1. Apakah akun penyelenggara perlu disetujui admin?
 2. Apakah sistem hanya untuk Bali atau seluruh Indonesia? Jawabannya menentukan penanganan zona waktu.
-3. Berapa lama batas waktu pembayaran? Saat ini pendaftaran Menunggu memakai kuota tanpa batas waktu.
+3. Berapa lama batas waktu pembayaran? Sementara ini 60 menit **(asumsi)**.
 4. Sampai kapan peserta boleh membatalkan, dan bagaimana pengembalian dananya?
-5. Setelah Midtrans aktif, apakah konfirmasi manual oleh penyelenggara tetap diizinkan, misalnya untuk pembayaran tunai?
+5. Setelah Midtrans aktif, apakah konfirmasi manual oleh penyelenggara tetap diizinkan, misalnya untuk pembayaran tunai? Sementara ini tetap diizinkan, dan tagihan online-nya ditutup.
 6. (Terjawab) Satu QR berlaku per pendaftaran.
 7. Siapa yang membuat akun petugas, hanya admin atau juga penyelenggara? Deskripsi modul Hak Akses di dokumen tugas juga belum menyebut petugas, sehingga perlu diselaraskan.

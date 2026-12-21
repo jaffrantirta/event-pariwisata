@@ -62,6 +62,15 @@ export const statusLabel = {
   checked_in: "Check-in",
 } as const;
 
+export const paymentStatusLabel = {
+  pending: "Menunggu pembayaran",
+  paid: "Lunas",
+  failed: "Gagal",
+  expired: "Kedaluwarsa",
+  cancelled: "Dibatalkan",
+  refunded: "Dana dikembalikan",
+} as const;
+
 export const regStatusBadge = {
   pending: "bg-amber-100 text-amber-800",
   confirmed: "bg-sky-100 text-sky-800",

@@ -5,6 +5,8 @@ import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
 import { getEventBySlug, getMyRegistration, listSchedules } from "@/lib/queries";
 import { fmtDate, fmtDateTime, fmtTime, mapLink, nowWita, rupiah, statusLabel } from "@/lib/format";
+import { isMidtransConfigured } from "@/lib/midtrans";
+import { expireOverduePayments } from "@/lib/payments";
 import { registerEventAction } from "@/lib/actions";
 import { ActionForm, Field } from "@/components/ActionForm";
 import { LeafletMap } from "@/components/LeafletMap";
@@ -26,6 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function EventDetail({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const user = await getCurrentUser();
+  await expireOverduePayments();
   const e = await getEventBySlug(slug);
   if (!e) notFound();
   const canManage = !!user && (user.role === "admin" || user.id === e.organizerId);
@@ -114,7 +117,7 @@ export default async function EventDetail({ params }: { params: Promise<{ slug: 
                 <p>Kode: <span className="font-mono font-semibold">{mine.code}</span> · {mine.tickets} tiket</p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Link href={`/my-registrations/${mine.id}`} className="btn !px-3 !py-1.5 text-xs">
-                    Lihat E-Tiket &amp; Barcode
+                    {mine.status === "pending" ? "Lihat Pendaftaran" : "Lihat E-Tiket & Barcode"}
                   </Link>
                   <Link href="/my-registrations" className="text-xs font-medium underline">
                     Pendaftaran saya
@@ -124,7 +127,7 @@ export default async function EventDetail({ params }: { params: Promise<{ slug: 
             ) : left === 0 ? (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-center text-sm font-medium text-red-700">Kuota penuh</p>
             ) : (
-              <ActionForm action={registerEventAction.bind(null, e.id)} submitLabel="Daftar Sekarang" resetOnSuccess>
+              <ActionForm action={registerEventAction.bind(null, e.id)} submitLabel={e.price > 0 && isMidtransConfigured() ? "Daftar & Bayar" : "Daftar Sekarang"} resetOnSuccess>
                 <Field label="Jumlah tiket" hint={`Maks. ${Math.min(10, left)} tiket`}>
                   <input type="number" name="tickets" defaultValue={1} min={1} max={Math.min(10, left)} className="input" required />
                 </Field>

@@ -1,11 +1,13 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getEventReport } from "@/lib/queries";
+import { expireOverduePayments } from "@/lib/payments";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { fmtDateTime, statusLabel } from "@/lib/format";
 
 export async function GET() {
   const user = await getCurrentUser();
   if (!user || user.role === "visitor") return new Response("Unauthorized", { status: 401 });
+  await expireOverduePayments();
   const rows = await getEventReport(user);
   const csv = toCsv([
     [
@@ -34,7 +36,7 @@ export async function GET() {
       r.pending,
       r.cancelled,
       r.price,
-      (r.confirmed + r.checkedIn) * r.price,
+      r.revenue,
     ]),
   ]);
   return csvResponse(csv, "laporan-event.csv");

@@ -19,6 +19,8 @@ import {
 } from "@/db/schema";
 import { createSession, destroySession, requireRole, requireStaff, requireUser } from "./auth";
 import { fmtDateTime, normalizeTicketCode, nowWita, parseLocalInput, safeNextPath, slugify } from "./format";
+import { isMidtransConfigured } from "./midtrans";
+import { cancelPendingPayment, expireOverduePayments, getLatestPayment, startPayment } from "./payments";
 import { isSmtpConfigured, sendPasswordResetEmail } from "./mail";
 import { regenciesOf } from "./wilayah";
 
@@ -185,16 +187,17 @@ export async function registerEventAction(eventId: number, _: FormState, fd: For
   if (!ev || ev.status !== "published") return { error: "Event tidak tersedia" };
   if (ev.endAt < nowWita()) return { error: "Event ini sudah berakhir" };
 
+  await expireOverduePayments(); // kembalikan kuota yang tidak jadi dibayar
   const status = ev.price === 0 ? "confirmed" : "pending";
   const code = `EVT-${rand(3)}`;
 
   // Cek kapasitas + insert dalam satu statement SQL (menghindari kelebihan peserta).
   const res = (await db.execute(sql`
-    insert into registrations (event_id, user_id, tickets, note, status, code)
-    select ${eventId}, ${user.id}, ${tickets}, ${note}, ${status}::reg_status, ${code}
+    insert into registrations (event_id, user_id, tickets, unit_price, note, status, code)
+    select ${eventId}, ${user.id}, ${tickets}, ${ev.price}, ${note}, ${status}::reg_status, ${code}
     where coalesce((select sum(tickets) from registrations where event_id = ${eventId} and status <> 'cancelled'), 0) + ${tickets} <= ${ev.capacity}
     on conflict (event_id, user_id) do update
-      set tickets = excluded.tickets, note = excluded.note, status = excluded.status, code = excluded.code, checked_in_at = null, checked_in_by = null, created_at = now()
+      set tickets = excluded.tickets, unit_price = excluded.unit_price, note = excluded.note, status = excluded.status, code = excluded.code, checked_in_at = null, checked_in_by = null, created_at = now()
       where registrations.status = 'cancelled'
     returning id
   `)) as unknown as { rows: { id: number }[] };
@@ -208,6 +211,22 @@ export async function registerEventAction(eventId: number, _: FormState, fd: For
     if (mine && mine.s !== "cancelled") return { error: "Kamu sudah terdaftar di event ini" };
     return { error: "Kuota tidak mencukupi untuk jumlah tiket tersebut" };
   }
+  if (ev.price > 0 && isMidtransConfigured()) {
+    const reg = { id: res.rows[0].id, code, tickets, unitPrice: ev.price, eventId, eventTitle: ev.title };
+    const payment = await startPayment(reg, user);
+    if ("error" in payment) {
+      // Jangan menahan kuota untuk pendaftaran yang tidak punya halaman bayar.
+      await db
+        .update(registrations)
+        .set({ status: "cancelled" })
+        .where(and(eq(registrations.id, reg.id), eq(registrations.code, code), eq(registrations.status, "pending")));
+      refresh();
+      return payment;
+    }
+    refresh();
+    redirect(payment.url);
+  }
+
   refresh();
   return {
     ok:
@@ -217,12 +236,53 @@ export async function registerEventAction(eventId: number, _: FormState, fd: For
   };
 }
 
+/** Melanjutkan pembayaran yang belum selesai, atau membuat tagihan baru jika belum ada. */
+export async function payRegistrationAction(regId: number): Promise<FormState> {
+  const user = await requireUser();
+  if (!isMidtransConfigured()) return { error: "Pembayaran online belum tersedia. Hubungi penyelenggara." };
+  await expireOverduePayments();
+  const [r] = await db
+    .select({
+      id: registrations.id,
+      code: registrations.code,
+      tickets: registrations.tickets,
+      status: registrations.status,
+      unitPrice: sql<number>`coalesce(${registrations.unitPrice}, ${events.price})`,
+      eventId: events.id,
+      eventTitle: events.title,
+      eventStatus: events.status,
+      endAt: events.endAt,
+    })
+    .from(registrations)
+    .innerJoin(events, eq(registrations.eventId, events.id))
+    .where(and(eq(registrations.id, regId), eq(registrations.userId, user.id)))
+    .limit(1);
+  if (!r) return { error: "Pendaftaran tidak ditemukan" };
+  if (r.status === "cancelled") return { error: "Pendaftaran sudah dibatalkan atau batas waktu bayarnya habis. Silakan daftar ulang." };
+  if (r.status !== "pending" || r.unitPrice === 0) return { error: "Pendaftaran ini tidak perlu dibayar" };
+  if (r.eventStatus !== "published" || r.endAt < nowWita()) return { error: "Event tidak tersedia atau sudah berakhir" };
+
+  const last = await getLatestPayment(r.id, r.code);
+  if (last?.status === "paid") return { error: "Pembayaran sudah diterima. Tunggu konfirmasi penyelenggara." };
+  if (last?.status === "pending" && last.expiresAt <= new Date()) {
+    return { error: "Batas waktu pembayaran sudah habis. Silakan daftar ulang beberapa menit lagi." };
+  }
+  if (last?.status === "pending" && last.redirectUrl) redirect(last.redirectUrl);
+
+  const payment = await startPayment(r, user);
+  if ("error" in payment) return payment;
+  refresh();
+  redirect(payment.url);
+}
+
 export async function cancelMyRegistrationAction(regId: number) {
   const user = await requireUser();
-  await db
+  const cancelled = await db
     .update(registrations)
     .set({ status: "cancelled" })
-    .where(and(eq(registrations.id, regId), eq(registrations.userId, user.id), ne(registrations.status, "checked_in")));
+    .where(and(eq(registrations.id, regId), eq(registrations.userId, user.id), ne(registrations.status, "checked_in")))
+    .returning({ id: registrations.id });
+  if (cancelled.length > 0) await cancelPendingPayment(regId);
   refresh();
 }
 
@@ -432,6 +492,8 @@ export async function setRegistrationStatusAction(
       )
     returning r.id
   `)) as unknown as { rows: { id: number }[] };
+  // Sudah diputuskan pengelola (mis. bayar tunai), jadi tagihan online yang tersisa ditutup.
+  if (res.rows.length > 0 && (status === "confirmed" || status === "cancelled")) await cancelPendingPayment(regId);
   refresh();
   if (res.rows.length === 0) {
     const [now] = await db.select({ status: registrations.status }).from(registrations).where(eq(registrations.id, regId)).limit(1);
