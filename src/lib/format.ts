@@ -40,8 +40,16 @@ export const statusLabel = {
   draft: "Draf",
   published: "Terbit",
   cancelled: "Dibatalkan",
-  pending: "Menunggu",
-  confirmed: "Terkonfirmasi",
+  pending: "Menunggu Konfirmasi",
+  confirmed: "Terdaftar",
+  checked_in: "Check-in",
+} as const;
+
+export const regStatusBadge = {
+  pending: "bg-amber-100 text-amber-800",
+  confirmed: "bg-sky-100 text-sky-800",
+  checked_in: "bg-emerald-100 text-emerald-800",
+  cancelled: "bg-slate-100 text-slate-500",
 } as const;
 
 /** Link peta manual, atau Google Maps dari koordinat bila link kosong */

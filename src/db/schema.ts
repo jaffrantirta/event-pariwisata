@@ -13,7 +13,7 @@ import { relations } from "drizzle-orm";
 
 export const roleEnum = pgEnum("role", ["admin", "organizer", "visitor"]);
 export const eventStatusEnum = pgEnum("event_status", ["draft", "published", "cancelled"]);
-export const regStatusEnum = pgEnum("reg_status", ["pending", "confirmed", "cancelled"]);
+export const regStatusEnum = pgEnum("reg_status", ["pending", "confirmed", "checked_in", "cancelled"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -81,10 +81,27 @@ export const registrations = pgTable(
     note: text("note"),
     status: regStatusEnum("status").notNull().default("pending"),
     code: text("code").notNull().unique(),
+    checkedInAt: timestamp("checked_in_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("reg_event_user").on(t.eventId, t.userId)],
 );
+
+export const uploadedImages = pgTable("uploaded_images", {
+  id: serial("id").primaryKey(),
+  mimeType: text("mime_type").notNull(),
+  data: text("data").notNull(), // base64 encoded bytes
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
 
 export const eventsRelations = relations(events, ({ one, many }) => ({
   category: one(categories, { fields: [events.categoryId], references: [categories.id] }),

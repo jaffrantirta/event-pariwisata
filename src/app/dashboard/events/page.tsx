@@ -28,7 +28,21 @@ export default async function ManageEvents() {
             {events.length === 0 && <tr><td colSpan={6} className="td py-10 text-center text-slate-500">Belum ada event. Mulai dengan membuat event baru.</td></tr>}
             {events.map((e) => (
               <tr key={e.id}>
-                <td className="td"><Link href={`/dashboard/events/${e.id}`} className="font-medium hover:text-brand-700">{e.title}</Link>{e.featured && <span className="ml-1 text-amber-500" title="Unggulan">★</span>}<p className="text-xs text-slate-500">{e.categoryName} · {e.locationName}</p></td>
+                <td className="td">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-14 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-brand-600 to-teal-400">
+                      {e.imageUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={e.imageUrl} alt={e.title} className="h-full w-full object-cover" loading="lazy" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <Link href={`/dashboard/events/${e.id}`} className="font-medium hover:text-brand-700">{e.title}</Link>
+                      {e.featured && <span className="ml-1 text-amber-500" title="Unggulan">★</span>}
+                      <p className="text-xs text-slate-500">{e.categoryName} · {e.locationName}</p>
+                    </div>
+                  </div>
+                </td>
                 <td className="td whitespace-nowrap">{fmtDateShort(e.startAt)}</td>
                 <td className="td whitespace-nowrap">{rupiah(e.price)}</td>
                 <td className="td whitespace-nowrap">{e.booked}/{e.capacity}</td>

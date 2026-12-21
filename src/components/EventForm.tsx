@@ -2,6 +2,7 @@ import type { EventRow } from "@/lib/queries";
 import { saveEventAction } from "@/lib/actions";
 import { toLocalInput } from "@/lib/format";
 import { ActionForm, Field } from "./ActionForm";
+import { ImageUploadField } from "./ImageUploadField";
 
 type Opt = { id: number; name: string };
 
@@ -10,9 +11,7 @@ export function EventForm({ event, categories, locations }: { event?: EventRow; 
     <ActionForm action={saveEventAction.bind(null, event?.id ?? null)} submitLabel={event ? "Simpan Perubahan" : "Buat Event"} className="card space-y-4 p-5">
       <Field label="Judul event"><input name="title" defaultValue={event?.title} className="input" required minLength={5} /></Field>
       <Field label="Deskripsi"><textarea name="description" defaultValue={event?.description} rows={5} className="input" required minLength={20} /></Field>
-      <Field label="URL gambar poster (opsional)" hint="Tempel link gambar, mis. dari Unsplash atau Cloudinary">
-        <input name="imageUrl" type="url" defaultValue={event?.imageUrl ?? ""} className="input" placeholder="https://…" />
-      </Field>
+      <ImageUploadField currentImageUrl={event?.imageUrl ?? null} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Kategori">
           <select name="categoryId" defaultValue={event?.categoryId ?? ""} className="input" required>
