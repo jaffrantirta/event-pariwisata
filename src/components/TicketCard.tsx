@@ -21,6 +21,8 @@ export type TicketData = {
   locationCity: string | null;
   holderName: string;
   holderEmail?: string | null;
+  /** true = peserta masih harus membayar lewat Midtrans */
+  awaitingPayment?: boolean;
 };
 
 export function TicketCard({
@@ -59,7 +61,7 @@ export function TicketCard({
                 )}
               </div>
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${regStatusBadge[ticket.status]}`}>
-                {statusLabel[ticket.status]}
+                {ticket.awaitingPayment ? "Menunggu Pembayaran" : statusLabel[ticket.status]}
               </span>
             </div>
 
@@ -126,7 +128,9 @@ export function TicketCard({
 
             {ticket.status === "pending" && ticket.price > 0 && (
               <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Menunggu konfirmasi/pembayaran dari penyelenggara. Barcode akan aktif setelah berstatus Terdaftar.
+                {ticket.awaitingPayment
+                  ? "Selesaikan pembayaran sebelum batas waktunya. Pendaftaran yang tidak dibayar dibatalkan otomatis."
+                  : "Menunggu konfirmasi dari penyelenggara. Barcode akan aktif setelah berstatus Terdaftar."}
               </p>
             )}
           </div>
@@ -158,7 +162,9 @@ export function TicketCard({
             <div className="text-center">
               <p className="font-mono text-sm font-semibold text-slate-700">{ticket.code}</p>
               <p className="mt-2 rounded-lg bg-amber-100/70 px-3 py-2 text-xs text-amber-800">
-                E-Tiket &amp; barcode akan aktif setelah pendaftaran dikonfirmasi oleh penyelenggara.
+                {ticket.awaitingPayment
+                  ? "E-Tiket & barcode akan aktif setelah pembayaran diterima."
+                  : "E-Tiket & barcode akan aktif setelah pendaftaran dikonfirmasi oleh penyelenggara."}
               </p>
             </div>
           ) : (

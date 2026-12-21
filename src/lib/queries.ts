@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, ilike, isNull, lte, or, sql, count, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   categories,
@@ -8,13 +9,25 @@ import {
   events,
   locations,
   passwordResetTokens,
+  payments,
   registrations,
   users,
+  type Payment,
 } from "@/db/schema";
 import { nowWita } from "./format";
 
 // Jumlah tiket terdaftar (tidak termasuk yang dibatalkan)
 const bookedExpr = sql<number>`coalesce((select sum(${registrations.tickets}) from ${registrations} where ${registrations.eventId} = ${events.id} and ${registrations.status} <> 'cancelled'), 0)::int`;
+
+// Harga saat mendaftar. Data lama yang belum menyimpannya memakai harga event.
+const unitPriceExpr = sql<number>`coalesce(${registrations.unitPrice}, ${events.price})`;
+// bigint karena total bisa melewati batas integer
+const revenueExpr = sql<number>`coalesce(sum(${registrations.tickets}::bigint * ${unitPriceExpr}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::bigint`.mapWith(Number);
+
+// Pembayaran terakhir untuk kode tiket yang sedang berlaku
+const paymentStatusExpr = sql<Payment["status"] | null>`(select ${payments.status} from ${payments} where ${payments.registrationId} = ${registrations.id} and ${payments.registrationCode} = ${registrations.code} order by ${payments.id} desc limit 1)`;
+// Uang yang sudah masuk, tetapi tiketnya batal atau diganti pendaftaran baru
+const refundDueExpr = sql<number>`(select coalesce(sum(${payments.amount}), 0) from ${payments} where ${payments.registrationId} = ${registrations.id} and ${payments.status} = 'paid' and (${registrations.status} = 'cancelled' or ${payments.registrationCode} <> ${registrations.code}))`.mapWith(Number);
 
 const eventCols = {
   id: events.id,
@@ -63,17 +76,32 @@ export type EventFilters = {
   upcomingOnly?: boolean;
 };
 
+// Filter berasal dari alamat halaman, jadi nilai yang tidak valid diabaikan.
+const toId = (v?: string) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 && n <= 2_147_483_647 ? n : null;
+};
+const toDate = (v: string | undefined, time: string) => {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T${time}Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 export async function listPublicEvents(f: EventFilters = {}, limit = 60) {
   const where: (SQL | undefined)[] = [eq(events.status, "published")];
+  const categoryId = toId(f.category);
+  const locationId = toId(f.location);
+  const from = toDate(f.from, "00:00:00");
+  const to = toDate(f.to, "23:59:59");
   if (f.q) {
     const like = `%${f.q}%`;
     where.push(or(ilike(events.title, like), ilike(events.description, like), ilike(locations.name, like)));
   }
-  if (f.category) where.push(eq(events.categoryId, Number(f.category)));
-  if (f.location) where.push(eq(events.locationId, Number(f.location)));
+  if (categoryId) where.push(eq(events.categoryId, categoryId));
+  if (locationId) where.push(eq(events.locationId, locationId));
   if (f.city) where.push(eq(locations.city, f.city));
-  if (f.from) where.push(gte(events.endAt, new Date(`${f.from}T00:00:00Z`)));
-  if (f.to) where.push(lte(events.startAt, new Date(`${f.to}T23:59:59Z`)));
+  if (from) where.push(gte(events.endAt, from));
+  if (to) where.push(lte(events.startAt, to));
   if (f.upcomingOnly) where.push(gte(events.endAt, nowWita()));
   return baseEventQuery()
     .where(and(...where))
@@ -119,6 +147,8 @@ export async function listParticipants(eventId: number) {
       status: registrations.status,
       checkedInAt: registrations.checkedInAt,
       createdAt: registrations.createdAt,
+      paymentStatus: paymentStatusExpr,
+      refundDue: refundDueExpr,
       name: users.name,
       email: users.email,
       phone: users.phone,
@@ -145,7 +175,8 @@ export async function listMyRegistrations(userId: number) {
       eventImageUrl: events.imageUrl,
       startAt: events.startAt,
       endAt: events.endAt,
-      price: events.price,
+      price: unitPriceExpr,
+      paymentStatus: paymentStatusExpr,
       categoryName: categories.name,
       locationName: locations.name,
       locationAddress: locations.address,
@@ -180,7 +211,8 @@ export async function getRegistrationTicketById(regId: number) {
       organizerId: events.organizerId,
       startAt: events.startAt,
       endAt: events.endAt,
-      price: events.price,
+      price: unitPriceExpr,
+      paymentStatus: paymentStatusExpr,
       categoryName: categories.name,
       locationName: locations.name,
       locationAddress: locations.address,
@@ -222,6 +254,34 @@ export async function isValidPasswordResetToken(rawToken: string): Promise<boole
   return Boolean(row);
 }
 
+/** Kehadiran satu event: tiket sudah check-in, seluruh tiket yang berlaku, dan check-in terakhir */
+export async function getAttendance(eventId: number) {
+  const [sum] = await db
+    .select({
+      total: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::int`,
+      attended: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
+    })
+    .from(registrations)
+    .where(eq(registrations.eventId, eventId));
+  const scanner = alias(users, "scanner");
+  const recent = await db
+    .select({
+      id: registrations.id,
+      code: registrations.code,
+      tickets: registrations.tickets,
+      checkedInAt: registrations.checkedInAt,
+      name: users.name,
+      by: scanner.name,
+    })
+    .from(registrations)
+    .innerJoin(users, eq(registrations.userId, users.id))
+    .leftJoin(scanner, eq(registrations.checkedInBy, scanner.id))
+    .where(and(eq(registrations.eventId, eventId), eq(registrations.status, "checked_in")))
+    .orderBy(sql`${registrations.checkedInAt} desc nulls last`)
+    .limit(10);
+  return { ...sum, recent };
+}
+
 export const listCategories = () => db.select().from(categories).orderBy(asc(categories.name));
 export const listLocations = () => db.select().from(locations).orderBy(asc(locations.name));
 
@@ -253,7 +313,7 @@ export async function getDashboardStats(user: { id: number; role: string }) {
       tickets: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} <> 'cancelled'), 0)::int`,
       checkedIn: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
       pending: sql<number>`count(*) filter (where ${registrations.status} = 'pending')::int`,
-      revenue: sql<number>`coalesce(sum(${registrations.tickets} * ${events.price}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::int`,
+      revenue: revenueExpr,
     })
     .from(registrations)
     .innerJoin(events, eq(registrations.eventId, events.id))
@@ -283,6 +343,7 @@ export async function getEventReport(user: { id: number; role: string }) {
       confirmed: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'confirmed'), 0)::int`,
       checkedIn: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
       cancelled: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'cancelled'), 0)::int`,
+      revenue: revenueExpr,
     })
     .from(events)
     .leftJoin(registrations, eq(registrations.eventId, events.id))

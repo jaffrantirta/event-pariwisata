@@ -2,7 +2,10 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
 import { listMyRegistrations } from "@/lib/queries";
-import { cancelMyRegistrationAction } from "@/lib/actions";
+import { cancelMyRegistrationAction, payRegistrationAction } from "@/lib/actions";
+import { isAwaitingPayment } from "@/lib/midtrans";
+import { expireOverduePayments } from "@/lib/payments";
+import { ActionForm } from "@/components/ActionForm";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { TicketCard } from "@/components/TicketCard";
 
@@ -11,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function MyRegistrations() {
   const user = await requireRole("visitor");
+  await expireOverduePayments();
   const rows = await listMyRegistrations(user.id);
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
@@ -56,9 +60,15 @@ export default async function MyRegistrations() {
                 locationAddress: r.locationAddress,
                 locationCity: r.locationCity,
                 holderName: user.name,
+                awaitingPayment: isAwaitingPayment(r),
               }}
               actions={
                 <>
+                  {isAwaitingPayment(r) && (
+                    <ActionForm action={payRegistrationAction.bind(null, r.id)} submitLabel="Bayar Sekarang" className="space-y-2">
+                      {null}
+                    </ActionForm>
+                  )}
                   {r.status !== "cancelled" && (
                     <Link href={`/my-registrations/${r.id}`} className="btn !px-3.5 !py-1.5 text-xs">
                       Lihat / Cetak E-Tiket
@@ -69,7 +79,15 @@ export default async function MyRegistrations() {
                   </Link>
                   {(r.status === "pending" || r.status === "confirmed") && (
                     <form action={cancelMyRegistrationAction.bind(null, r.id)} className="ml-auto">
-                      <ConfirmButton message="Batalkan pendaftaran ini?">Batalkan</ConfirmButton>
+                      <ConfirmButton
+                        message={
+                          r.paymentStatus === "paid"
+                            ? "Batalkan pendaftaran ini? Uang tidak kembali otomatis. Hubungi penyelenggara untuk pengembalian dana."
+                            : "Batalkan pendaftaran ini?"
+                        }
+                      >
+                        Batalkan
+                      </ConfirmButton>
                     </form>
                   )}
                 </>

@@ -2,12 +2,14 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { requireStaff } from "@/lib/auth";
 import { getEventReport } from "@/lib/queries";
-import { fmtDateShort, rupiah, statusLabel } from "@/lib/format";
+import { expireOverduePayments } from "@/lib/payments";
+import { fmtDateShort, rupiahTotal, statusLabel } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Laporan" };
 
 export default async function ReportsPage() {
   const user = await requireStaff();
+  await expireOverduePayments();
   const rows = await getEventReport(user);
   const tot = rows.reduce(
     (a, r) => ({
@@ -15,7 +17,7 @@ export default async function ReportsPage() {
       checkedIn: a.checkedIn + r.checkedIn,
       pending: a.pending + r.pending,
       cancelled: a.cancelled + r.cancelled,
-      revenue: a.revenue + (r.confirmed + r.checkedIn) * r.price,
+      revenue: a.revenue + r.revenue,
     }),
     { confirmed: 0, checkedIn: 0, pending: 0, cancelled: 0, revenue: 0 },
   );
@@ -31,7 +33,7 @@ export default async function ReportsPage() {
           ["Sudah check-in", tot.checkedIn],
           ["Menunggu konfirmasi", tot.pending],
           ["Tiket dibatalkan", tot.cancelled],
-          ["Pendapatan", rupiah(tot.revenue)],
+          ["Pendapatan", rupiahTotal(tot.revenue)],
         ].map(([l, v]) => (
           <div key={l} className="card p-4">
             <p className="text-sm text-slate-500">{l}</p>
@@ -85,7 +87,7 @@ export default async function ReportsPage() {
                   <td className="td font-medium text-emerald-700">{r.checkedIn}</td>
                   <td className="td">{r.pending}</td>
                   <td className="td">{r.cancelled}</td>
-                  <td className="td whitespace-nowrap">{rupiah(activeTickets * r.price)}</td>
+                  <td className="td whitespace-nowrap">{rupiahTotal(r.revenue)}</td>
                 </tr>
               );
             })}

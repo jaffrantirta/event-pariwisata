@@ -4,6 +4,17 @@ const TZ = "UTC";
 export const rupiah = (n: number) =>
   n === 0 ? "Gratis" : new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 
+/** Untuk total pendapatan: 0 tetap ditulis "Rp 0", bukan "Gratis" */
+export const rupiahTotal = (n: number) => (n === 0 ? "Rp\u00a00" : rupiah(n));
+
+/** Alamat tujuan setelah login: hanya path di dalam aplikasi, selain itu null */
+export const safeNextPath = (next: string) => {
+  if (!next.startsWith("/")) return null;
+  // Diurai seperti di browser, sehingga "//situs.com" dan "/\situs.com" ikut terdeteksi.
+  const base = "http://internal.invalid";
+  return URL.canParse(next, base) && new URL(next, base).origin === base ? next : null;
+};
+
 export const fmtDate = (d: Date) =>
   new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: TZ }).format(d);
 
@@ -36,6 +47,12 @@ export const slugify = (s: string) =>
     .replace(/-+/g, "-")
     .slice(0, 80);
 
+/** Kode hasil scan/ketikan -> bentuk baku EVT-XXXXXX, atau null bila bukan kode e-tiket */
+export const normalizeTicketCode = (v: string) => {
+  const m = v.toUpperCase().replace(/[^A-Z0-9]/g, "").match(/^(?:EVT)?([0-9A-Z]{6})$/);
+  return m ? `EVT-${m[1]}` : null;
+};
+
 export const statusLabel = {
   draft: "Draf",
   published: "Terbit",
@@ -43,6 +60,15 @@ export const statusLabel = {
   pending: "Menunggu Konfirmasi",
   confirmed: "Terdaftar",
   checked_in: "Check-in",
+} as const;
+
+export const paymentStatusLabel = {
+  pending: "Menunggu pembayaran",
+  paid: "Lunas",
+  failed: "Gagal",
+  expired: "Kedaluwarsa",
+  cancelled: "Dibatalkan",
+  refunded: "Dana dikembalikan",
 } as const;
 
 export const regStatusBadge = {

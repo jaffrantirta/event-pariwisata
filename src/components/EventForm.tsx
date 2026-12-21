@@ -27,7 +27,7 @@ export function EventForm({ event, categories, locations }: { event?: EventRow; 
         </Field>
         <Field label="Mulai (WITA)"><input type="datetime-local" name="startAt" defaultValue={event ? toLocalInput(event.startAt) : ""} className="input" required /></Field>
         <Field label="Selesai (WITA)"><input type="datetime-local" name="endAt" defaultValue={event ? toLocalInput(event.endAt) : ""} className="input" required /></Field>
-        <Field label="Harga tiket (Rp)" hint="Isi 0 jika gratis"><input type="number" name="price" min={0} step={1000} defaultValue={event?.price ?? 0} className="input" required /></Field>
+        <Field label="Harga tiket (Rp)" hint="Isi 0 jika gratis"><input type="number" name="price" min={0} step={1} defaultValue={event?.price ?? 0} className="input" required /></Field>
         <Field label="Kapasitas peserta"><input type="number" name="capacity" min={1} defaultValue={event?.capacity ?? 100} className="input" required /></Field>
         <Field label="Nama penyelenggara"><input name="organizerName" defaultValue={event?.organizerName ?? ""} className="input" /></Field>
         <Field label="Kontak penyelenggara"><input name="organizerContact" defaultValue={event?.organizerContact ?? ""} className="input" /></Field>

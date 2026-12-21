@@ -3,23 +3,39 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getRegistrationTicketById } from "@/lib/queries";
+import { payRegistrationAction } from "@/lib/actions";
+import { isAwaitingPayment } from "@/lib/midtrans";
+import { expireOverduePayments } from "@/lib/payments";
+import { ActionForm } from "@/components/ActionForm";
+import { PaymentRefresh } from "@/components/PaymentRefresh";
 import { PrintTicketButton } from "@/components/PrintTicketButton";
 import { TicketCard } from "@/components/TicketCard";
 
 export const metadata: Metadata = { title: "E-Tiket Event" };
 export const dynamic = "force-dynamic";
 
-export default async function TicketDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TicketDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ order_id?: string }>;
+}) {
   const user = await requireUser();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
+  await expireOverduePayments();
   const ticket = await getRegistrationTicketById(id);
   if (!ticket) notFound();
 
   const isOwner = user.id === ticket.userId;
   const isStaffAllowed = user.role === "admin" || user.id === ticket.organizerId;
   if (!isOwner && !isStaffAllowed) notFound();
+
+  const awaitingPayment = isAwaitingPayment(ticket);
+  // Midtrans menambahkan order_id saat mengembalikan pembeli ke sini. Status lunas tetap hanya dari webhook.
+  const backFromPayment = Boolean((await searchParams).order_id) && awaitingPayment;
 
   const backHref = isOwner ? "/my-registrations" : `/dashboard/events/${ticket.eventId}/participants`;
   const backLabel = isOwner ? "← Kembali ke Pendaftaran Saya" : "← Kembali ke Daftar Peserta";
@@ -38,8 +54,22 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
         </div>
       </div>
 
+      {backFromPayment && (
+        <div role="status" className="no-print mb-4 rounded-lg bg-sky-50 px-4 py-3 text-sm text-sky-800">
+          Menunggu kabar pembayaran dari Midtrans. Jika sudah membayar, tiket aktif otomatis di halaman ini.
+          <PaymentRefresh />
+        </div>
+      )}
+
       <TicketCard
         full
+        actions={
+          isOwner && awaitingPayment ? (
+            <ActionForm action={payRegistrationAction.bind(null, ticket.id)} submitLabel="Bayar Sekarang" className="space-y-2">
+              {null}
+            </ActionForm>
+          ) : undefined
+        }
         ticket={{
           id: ticket.id,
           code: ticket.code,
@@ -59,6 +89,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
           locationCity: ticket.locationCity,
           holderName: ticket.userName,
           holderEmail: ticket.userEmail,
+          awaitingPayment,
         }}
       />
 

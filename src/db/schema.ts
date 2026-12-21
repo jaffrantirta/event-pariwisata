@@ -4,16 +4,19 @@ import {
   serial,
   text,
   integer,
+  bigint,
   boolean,
   doublePrecision,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 export const roleEnum = pgEnum("role", ["admin", "organizer", "visitor"]);
 export const eventStatusEnum = pgEnum("event_status", ["draft", "published", "cancelled"]);
 export const regStatusEnum = pgEnum("reg_status", ["pending", "confirmed", "checked_in", "cancelled"]);
+
+export const paymentStatusEnum = pgEnum("payment_status", ["pending", "paid", "failed", "expired", "cancelled", "refunded"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -78,13 +81,34 @@ export const registrations = pgTable(
     eventId: integer("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
     userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     tickets: integer("tickets").notNull().default(1),
+    unitPrice: integer("unit_price"), // harga per tiket saat mendaftar; kosong untuk data lama (memakai harga event)
     note: text("note"),
     status: regStatusEnum("status").notNull().default("pending"),
-    code: text("code").notNull().unique(),
-    checkedInAt: timestamp("checked_in_at"),
+    code: text("code").notNull().unique(), // isi QR & barcode e-tiket
+    checkedInAt: timestamp("checked_in_at"), // jam dinding WITA, diisi saat status menjadi checked_in
+    checkedInBy: integer("checked_in_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("reg_event_user").on(t.eventId, t.userId)],
+);
+
+export const payments = pgTable(
+  "payments",
+  {
+    id: serial("id").primaryKey(),
+    registrationId: integer("registration_id").notNull().references(() => registrations.id, { onDelete: "cascade" }),
+    registrationCode: text("registration_code").notNull(), // daftar ulang mengganti kode, jadi order lama tidak berlaku untuk tiket baru
+    orderId: text("order_id").notNull().unique(),
+    amount: bigint("amount", { mode: "number" }).notNull(), // Rupiah
+    status: paymentStatusEnum("status").notNull().default("pending"),
+    redirectUrl: text("redirect_url"), // halaman bayar Midtrans
+    paymentType: text("payment_type"),
+    transactionId: text("transaction_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("payment_one_pending").on(t.registrationId).where(sql`${t.status} = 'pending'`)],
 );
 
 export const uploadedImages = pgTable("uploaded_images", {
@@ -121,4 +145,5 @@ export const registrationsRelations = relations(registrations, ({ one }) => ({
 export type User = typeof users.$inferSelect;
 export type Event = typeof events.$inferSelect;
 export type Location = typeof locations.$inferSelect;
+export type Payment = typeof payments.$inferSelect;
 export type Role = User["role"];

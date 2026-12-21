@@ -186,10 +186,10 @@ async function main() {
   ]);
 
   await db.insert(s.registrations).values([
-    { eventId: evs[0].id, userId: v1.id, tickets: 2, status: "checked_in", code: "EVT-A1B2C3", checkedInAt: day(0, "18:05") },
-    { eventId: evs[0].id, userId: v2.id, tickets: 1, status: "pending", code: "EVT-D4E5F6" },
-    { eventId: evs[2].id, userId: v1.id, tickets: 1, status: "confirmed", code: "EVT-0A1B2C" },
-    { eventId: evs[4].id, userId: v2.id, tickets: 4, status: "confirmed", code: "EVT-9Z8Y7X" },
+    { eventId: evs[0].id, userId: v1.id, tickets: 2, unitPrice: 75000, status: "checked_in", code: "EVT-A1B2C3", checkedInAt: day(0, "18:05") },
+    { eventId: evs[0].id, userId: v2.id, tickets: 1, unitPrice: 75000, status: "pending", code: "EVT-D4E5F6" },
+    { eventId: evs[2].id, userId: v1.id, tickets: 1, unitPrice: 0, status: "confirmed", code: "EVT-0A1B2C" },
+    { eventId: evs[4].id, userId: v2.id, tickets: 4, unitPrice: 0, status: "confirmed", code: "EVT-9Z8Y7X" },
   ]);
 
   console.log("Seed selesai. 6 poster contoh tersimpan di tabel uploaded_images.");

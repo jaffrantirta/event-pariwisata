@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
 import { getEventById, listParticipants } from "@/lib/queries";
+import { expireOverduePayments } from "@/lib/payments";
 import { checkInByCodeAction, setRegistrationStatusAction } from "@/lib/actions";
-import { fmtDateTime, regStatusBadge, statusLabel } from "@/lib/format";
+import { fmtDateTime, paymentStatusLabel, regStatusBadge, rupiah, statusLabel } from "@/lib/format";
 import { ActionForm } from "@/components/ActionForm";
 import { EventTabs } from "@/components/EventTabs";
 
@@ -26,6 +27,7 @@ export default async function ParticipantsPage({
   const id = Number((await params).id);
   const { error, status: statusFilter = "all" } = await searchParams;
   if (!Number.isInteger(id)) notFound();
+  await expireOverduePayments();
   const event = await getEventById(id);
   if (!event) notFound();
   if (user.role !== "admin" && event.organizerId !== user.id) redirect("/dashboard/events");
@@ -44,12 +46,18 @@ export default async function ParticipantsPage({
           Tidak bisa dipulihkan: kuota event sudah penuh untuk jumlah tiket pendaftaran ini.
         </p>
       )}
+      {error === "hadir" && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          Tidak bisa dibatalkan: peserta ini sudah check-in. Batalkan check-in-nya lebih dulu.
+        </p>
+      )}
 
       {/* Panel Check-in cepat menggunakan scanner barcode atau ketik kode tiket */}
       <section className="card mb-4 p-4">
         <h2 className="text-sm font-semibold text-slate-800">Check-in Cepat (Scan / Input Barcode Tiket)</h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          Arahkan barcode scanner ke E-Tiket wisatawan atau ketik kode tiket secara manual untuk mengubah status dari Terdaftar menjadi Check-in.
+          Arahkan barcode scanner ke E-Tiket wisatawan atau ketik kode tiket secara manual untuk mengubah status dari Terdaftar menjadi Check-in.{" "}
+          <Link href={`/dashboard/events/${id}/scan`} className="font-medium text-brand-700 underline">Scan dengan kamera</Link>
         </p>
         <ActionForm
           action={checkInByCodeAction.bind(null, id)}
@@ -136,6 +144,12 @@ export default async function ParticipantsPage({
                   <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${regStatusBadge[r.status]}`}>
                     {statusLabel[r.status]}
                   </span>
+                  {r.paymentStatus && (
+                    <p className="mt-1 whitespace-nowrap text-xs text-slate-500">Midtrans: {paymentStatusLabel[r.paymentStatus]}</p>
+                  )}
+                  {r.refundDue > 0 && (
+                    <p className="mt-1 text-xs font-medium text-red-700">Perlu refund {rupiah(r.refundDue)}</p>
+                  )}
                 </td>
                 <td className="td whitespace-nowrap text-xs text-slate-600">
                   {r.checkedInAt ? fmtDateTime(r.checkedInAt) : "—"}

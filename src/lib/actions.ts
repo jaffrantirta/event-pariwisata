@@ -2,7 +2,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -18,7 +18,9 @@ import {
   users,
 } from "@/db/schema";
 import { createSession, destroySession, requireRole, requireStaff, requireUser } from "./auth";
-import { fmtDateTime, nowWita, parseLocalInput, slugify } from "./format";
+import { fmtDateTime, normalizeTicketCode, nowWita, parseLocalInput, safeNextPath, slugify } from "./format";
+import { isMidtransConfigured } from "./midtrans";
+import { cancelPendingPayment, expireOverduePayments, getLatestPayment, startPayment } from "./payments";
 import { isSmtpConfigured, sendPasswordResetEmail } from "./mail";
 import { regenciesOf } from "./wilayah";
 
@@ -71,11 +73,11 @@ export async function registerAction(_: FormState, fd: FormData): Promise<FormSt
 export async function loginAction(_: FormState, fd: FormData): Promise<FormState> {
   const email = str(fd, "email").toLowerCase();
   const password = str(fd, "password");
-  const next = str(fd, "next");
+  const next = safeNextPath(str(fd, "next"));
   const [u] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (!u || !(await bcrypt.compare(password, u.passwordHash))) return { error: "Email atau password salah" };
   await createSession(u.id);
-  if (next.startsWith("/") && !next.startsWith("//")) redirect(next);
+  if (next) redirect(next);
   redirect(u.role === "visitor" ? "/events" : "/dashboard");
 }
 
@@ -185,16 +187,17 @@ export async function registerEventAction(eventId: number, _: FormState, fd: For
   if (!ev || ev.status !== "published") return { error: "Event tidak tersedia" };
   if (ev.endAt < nowWita()) return { error: "Event ini sudah berakhir" };
 
+  await expireOverduePayments(); // kembalikan kuota yang tidak jadi dibayar
   const status = ev.price === 0 ? "confirmed" : "pending";
   const code = `EVT-${rand(3)}`;
 
   // Cek kapasitas + insert dalam satu statement SQL (menghindari kelebihan peserta).
   const res = (await db.execute(sql`
-    insert into registrations (event_id, user_id, tickets, note, status, code)
-    select ${eventId}, ${user.id}, ${tickets}, ${note}, ${status}::reg_status, ${code}
+    insert into registrations (event_id, user_id, tickets, unit_price, note, status, code)
+    select ${eventId}, ${user.id}, ${tickets}, ${ev.price}, ${note}, ${status}::reg_status, ${code}
     where coalesce((select sum(tickets) from registrations where event_id = ${eventId} and status <> 'cancelled'), 0) + ${tickets} <= ${ev.capacity}
     on conflict (event_id, user_id) do update
-      set tickets = excluded.tickets, note = excluded.note, status = excluded.status, code = excluded.code, checked_in_at = null, created_at = now()
+      set tickets = excluded.tickets, unit_price = excluded.unit_price, note = excluded.note, status = excluded.status, code = excluded.code, checked_in_at = null, checked_in_by = null, created_at = now()
       where registrations.status = 'cancelled'
     returning id
   `)) as unknown as { rows: { id: number }[] };
@@ -208,6 +211,22 @@ export async function registerEventAction(eventId: number, _: FormState, fd: For
     if (mine && mine.s !== "cancelled") return { error: "Kamu sudah terdaftar di event ini" };
     return { error: "Kuota tidak mencukupi untuk jumlah tiket tersebut" };
   }
+  if (ev.price > 0 && isMidtransConfigured()) {
+    const reg = { id: res.rows[0].id, code, tickets, unitPrice: ev.price, eventId, eventTitle: ev.title };
+    const payment = await startPayment(reg, user);
+    if ("error" in payment) {
+      // Jangan menahan kuota untuk pendaftaran yang tidak punya halaman bayar.
+      await db
+        .update(registrations)
+        .set({ status: "cancelled" })
+        .where(and(eq(registrations.id, reg.id), eq(registrations.code, code), eq(registrations.status, "pending")));
+      refresh();
+      return payment;
+    }
+    refresh();
+    redirect(payment.url);
+  }
+
   refresh();
   return {
     ok:
@@ -217,12 +236,53 @@ export async function registerEventAction(eventId: number, _: FormState, fd: For
   };
 }
 
+/** Melanjutkan pembayaran yang belum selesai, atau membuat tagihan baru jika belum ada. */
+export async function payRegistrationAction(regId: number): Promise<FormState> {
+  const user = await requireUser();
+  if (!isMidtransConfigured()) return { error: "Pembayaran online belum tersedia. Hubungi penyelenggara." };
+  await expireOverduePayments();
+  const [r] = await db
+    .select({
+      id: registrations.id,
+      code: registrations.code,
+      tickets: registrations.tickets,
+      status: registrations.status,
+      unitPrice: sql<number>`coalesce(${registrations.unitPrice}, ${events.price})`,
+      eventId: events.id,
+      eventTitle: events.title,
+      eventStatus: events.status,
+      endAt: events.endAt,
+    })
+    .from(registrations)
+    .innerJoin(events, eq(registrations.eventId, events.id))
+    .where(and(eq(registrations.id, regId), eq(registrations.userId, user.id)))
+    .limit(1);
+  if (!r) return { error: "Pendaftaran tidak ditemukan" };
+  if (r.status === "cancelled") return { error: "Pendaftaran sudah dibatalkan atau batas waktu bayarnya habis. Silakan daftar ulang." };
+  if (r.status !== "pending" || r.unitPrice === 0) return { error: "Pendaftaran ini tidak perlu dibayar" };
+  if (r.eventStatus !== "published" || r.endAt < nowWita()) return { error: "Event tidak tersedia atau sudah berakhir" };
+
+  const last = await getLatestPayment(r.id, r.code);
+  if (last?.status === "paid") return { error: "Pembayaran sudah diterima. Tunggu konfirmasi penyelenggara." };
+  if (last?.status === "pending" && last.expiresAt <= new Date()) {
+    return { error: "Batas waktu pembayaran sudah habis. Silakan daftar ulang beberapa menit lagi." };
+  }
+  if (last?.status === "pending" && last.redirectUrl) redirect(last.redirectUrl);
+
+  const payment = await startPayment(r, user);
+  if ("error" in payment) return payment;
+  refresh();
+  redirect(payment.url);
+}
+
 export async function cancelMyRegistrationAction(regId: number) {
   const user = await requireUser();
-  await db
+  const cancelled = await db
     .update(registrations)
-    .set({ status: "cancelled", checkedInAt: null })
-    .where(and(eq(registrations.id, regId), eq(registrations.userId, user.id), ne(registrations.status, "checked_in")));
+    .set({ status: "cancelled" })
+    .where(and(eq(registrations.id, regId), eq(registrations.userId, user.id), ne(registrations.status, "checked_in")))
+    .returning({ id: registrations.id });
+  if (cancelled.length > 0) await cancelPendingPayment(regId);
   refresh();
 }
 
@@ -240,6 +300,8 @@ async function assertCanManage(eventId: number) {
   return { user, existingImageUrl: ev.imageUrl };
 }
 
+const MAX_PRICE = 1_000_000_000; // kolom price bertipe integer (batas 2.147.483.647)
+
 const eventSchema = z
   .object({
     title: z.string().min(5, "Judul minimal 5 karakter"),
@@ -250,7 +312,7 @@ const eventSchema = z
     organizerContact: z.string().optional(),
     startAt: z.string().min(16, "Isi waktu mulai"),
     endAt: z.string().min(16, "Isi waktu selesai"),
-    price: z.coerce.number().int().min(0, "Harga tidak boleh negatif"),
+    price: z.coerce.number().int().min(0, "Harga tidak boleh negatif").max(MAX_PRICE, "Harga maksimal Rp 1.000.000.000"),
     capacity: z.coerce.number().int().min(1, "Kapasitas minimal 1"),
     status: z.enum(["draft", "published", "cancelled"]),
   })
@@ -407,62 +469,95 @@ export async function setRegistrationStatusAction(
   regId: number,
   status: "pending" | "confirmed" | "checked_in" | "cancelled",
 ) {
-  await assertCanManage(eventId);
-  const checkedInAt = status === "checked_in" ? nowWita() : null;
+  const { user } = await assertCanManage(eventId);
+  // Dikirim lewat tipe kolom supaya jamnya tidak bergeser mengikuti zona waktu server.
+  const checkedInAt = sql.param(status === "checked_in" ? nowWita() : null, registrations.checkedInAt);
+  const checkedInBy = status === "checked_in" ? user.id : null;
+  // Hanya perpindahan status yang wajar, sehingga tab lama tidak bisa membatalkan tiket yang sudah check-in.
+  const from = {
+    pending: sql`('cancelled')`,
+    confirmed: sql`('pending', 'checked_in')`,
+    checked_in: sql`('confirmed')`,
+    cancelled: sql`('pending', 'confirmed')`,
+  }[status];
+  if (!from) return;
   // Memulihkan pendaftaran yang dibatalkan harus tetap memeriksa kuota (dalam satu statement SQL).
   const res = (await db.execute(sql`
-    update registrations r set status = ${status}::reg_status, checked_in_at = ${checkedInAt}
-    where r.id = ${regId} and r.event_id = ${eventId}
+    update registrations r set status = ${status}::reg_status, checked_in_at = ${checkedInAt}, checked_in_by = ${checkedInBy}
+    where r.id = ${regId} and r.event_id = ${eventId} and r.status in ${from}
       and (
-        r.status <> 'cancelled' or ${status} = 'cancelled'
+        r.status <> 'cancelled'
         or coalesce((select sum(o.tickets) from registrations o where o.event_id = r.event_id and o.status <> 'cancelled' and o.id <> r.id), 0) + r.tickets
            <= (select capacity from events where id = r.event_id)
       )
     returning r.id
   `)) as unknown as { rows: { id: number }[] };
+  // Sudah diputuskan pengelola (mis. bayar tunai), jadi tagihan online yang tersisa ditutup.
+  if (res.rows.length > 0 && (status === "confirmed" || status === "cancelled")) await cancelPendingPayment(regId);
   refresh();
-  if (res.rows.length === 0) redirect(`/dashboard/events/${eventId}/participants?error=kuota`);
+  if (res.rows.length === 0) {
+    const [now] = await db.select({ status: registrations.status }).from(registrations).where(eq(registrations.id, regId)).limit(1);
+    if (now?.status === "checked_in" && status === "cancelled") redirect(`/dashboard/events/${eventId}/participants?error=hadir`);
+    if (now?.status === "cancelled" && status === "pending") redirect(`/dashboard/events/${eventId}/participants?error=kuota`);
+  }
 }
 
-export async function checkInByCodeAction(eventId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await assertCanManage(eventId);
-  const code = str(fd, "code").toUpperCase();
-  if (!code) return { error: "Masukkan atau scan kode tiket" };
+/* ───────── Scan tiket (penyelenggara / admin) ───────── */
 
-  const [r] = await db
+export type ScanResult = { status: "ok" | "used" | "invalid"; title: string; detail: string };
+
+export async function checkInTicketAction(eventId: number, input: string): Promise<ScanResult> {
+  const { user } = await assertCanManage(eventId);
+  const invalid = (title: string, detail: string): ScanResult => ({ status: "invalid", title, detail });
+  const code = normalizeTicketCode(String(input));
+  if (!code) return invalid("Tiket tidak dikenal", "Kode ini bukan tiket EventWisata.");
+
+  // Syarat dicek di dalam UPDATE, sehingga dua petugas yang men-scan bersamaan tidak bisa sama-sama berhasil.
+  const updated = await db
+    .update(registrations)
+    .set({ status: "checked_in", checkedInAt: nowWita(), checkedInBy: user.id })
+    .where(
+      and(
+        eq(registrations.code, code),
+        eq(registrations.eventId, eventId),
+        eq(registrations.status, "confirmed"),
+        inArray(registrations.eventId, db.select({ id: events.id }).from(events).where(ne(events.status, "cancelled"))),
+      ),
+    )
+    .returning({ id: registrations.id });
+
+  const [t] = await db
     .select({
-      id: registrations.id,
-      code: registrations.code,
-      tickets: registrations.tickets,
-      status: registrations.status,
       checkedInAt: registrations.checkedInAt,
+      tickets: registrations.tickets,
+      regStatus: registrations.status,
+      eventId: registrations.eventId,
+      eventStatus: events.status,
       name: users.name,
     })
     .from(registrations)
+    .innerJoin(events, eq(registrations.eventId, events.id))
     .innerJoin(users, eq(registrations.userId, users.id))
-    .where(and(eq(registrations.eventId, eventId), sql`upper(${registrations.code}) = ${code}`))
+    .where(eq(registrations.code, code))
     .limit(1);
 
-  if (!r) return { error: `Kode tiket "${code}" tidak ditemukan pada event ini` };
-  if (r.status === "cancelled") return { error: `Tiket ${r.code} (${r.name}) sudah dibatalkan` };
-  if (r.status === "pending") {
-    return {
-      error: `Tiket ${r.code} (${r.name}) masih menunggu konfirmasi. Konfirmasi terlebih dahulu sebelum check-in.`,
-    };
-  }
-  if (r.status === "checked_in") {
-    return {
-      error: `${r.name} (${r.code}) sudah check-in${r.checkedInAt ? ` pada ${fmtDateTime(r.checkedInAt)}` : ""}`,
-    };
-  }
+  if (!t) return invalid("Tiket tidak dikenal", "Kode tidak terdaftar atau sudah diganti.");
+  if (t.eventId !== eventId) return invalid("Tiket event lain", "Tiket ini bukan untuk event yang sedang di-scan.");
+  const who = `${t.name} · ${t.tickets} tiket`;
+  const used = t.regStatus === "checked_in";
+  if (used) refresh(); // termasuk bila di-scan perangkat lain, agar jumlah hadir ikut diperbarui
+  if (updated.length > 0) return { status: "ok", title: "Tiket sah", detail: who };
+  if (used) return { status: "used", title: "Tiket sudah dipakai", detail: t.checkedInAt ? `${who} · masuk ${fmtDateTime(t.checkedInAt)}` : who };
+  if (t.eventStatus === "cancelled") return invalid("Event dibatalkan", who);
+  if (t.regStatus === "cancelled") return invalid("Pendaftaran dibatalkan", who);
+  if (t.regStatus === "pending") return invalid("Belum dikonfirmasi", who);
+  return invalid("Gagal memproses tiket", "Silakan scan sekali lagi.");
+}
 
-  await db
-    .update(registrations)
-    .set({ status: "checked_in", checkedInAt: nowWita() })
-    .where(eq(registrations.id, r.id));
-
-  refresh();
-  return { ok: `Check-in berhasil: ${r.name} (${r.tickets} tiket · ${r.code})` };
+/** Form check-in di halaman Peserta (alat scanner USB atau ketik kode). Aturannya sama dengan scan kamera. */
+export async function checkInByCodeAction(eventId: number, _: FormState, fd: FormData): Promise<FormState> {
+  const r = await checkInTicketAction(eventId, str(fd, "code"));
+  return r.status === "ok" ? { ok: `Check-in berhasil: ${r.detail}` } : { error: `${r.title}: ${r.detail}` };
 }
 
 /* ───────── Admin: kategori, lokasi, pengguna ───────── */
