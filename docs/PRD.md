@@ -333,6 +333,10 @@ Pemindaian dilakukan admin dan penyelenggara. Peran petugas (7.11) belum dibuat.
 |---|---|
 | `users` | Peran `petugas`, ID akun Google, dan `password_hash` boleh kosong |
 | `event_staff` (baru) | Penugasan petugas ke event |
+| `tickets` (baru) | Kode QR unik, pendaftaran, waktu check-in, petugas yang memindai |
+| `event_staff` (baru) | Penugasan petugas ke event |
+| `payments` (baru) | Nomor order, jumlah, status, dan waktu bayar dari Midtrans |
+| `registrations` | Harga saat mendaftar |
 | `password_resets` (baru) | Hash token, batas waktu, waktu dipakai |
 
 **Arsitektur teknologi:**

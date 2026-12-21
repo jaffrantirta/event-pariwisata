@@ -242,7 +242,7 @@ TC-LAP-01 s.d. TC-LAP-04 memakai data contoh yang belum diubah.
 | TC-LAP-05 | F-LAP-1 | Rendah | Sebagai Sanggar, periksa pendapatan di dashboard dan laporan | Tertulis Rp 0 | |
 | TC-LAP-06 | F-LAP-4 | Sedang | Sebagai Dinas, unduh CSV laporan dan buka di Excel | Ada 11 kolom dan angkanya sama dengan halaman | |
 | TC-LAP-07 | F-LAP-2, Aturan 3 | Tinggi | Konfirmasi pendaftaran Sarah di Barong, lalu buka Laporan | Barong: terkonfirmasi 3, menunggu 0, pendapatan Rp 225.000 | |
-| TC-LAP-08 | F-LAP-2, Aturan 3 | Sedang | Ubah harga Barong menjadi 100000, lalu buka Laporan | Pendapatan tetap Rp 225.000 karena memakai harga saat mendaftar | |
+| TC-LAP-08 | F-LAP-2, Aturan 3 | Sedang | Ubah harga Barong menjadi 100000, lalu buka Laporan | Pendapatan menjadi Rp 300.000. Aturan ini berubah setelah Midtrans dibuat | |
 | TC-LAP-09 | F-LAP-1 | Sedang | Buat event terbit seharga 300000000. Made mendaftar 10 tiket dan Dinas mengonfirmasinya. Buka dashboard | Dashboard tampil dan pendapatan bertambah Rp 3.000.000.000 | |
 
 ## 12. Manajemen pengguna
