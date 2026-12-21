@@ -4,6 +4,17 @@ const TZ = "UTC";
 export const rupiah = (n: number) =>
   n === 0 ? "Gratis" : new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 
+/** Untuk total pendapatan: 0 tetap ditulis "Rp 0", bukan "Gratis" */
+export const rupiahTotal = (n: number) => (n === 0 ? "Rp\u00a00" : rupiah(n));
+
+/** Alamat tujuan setelah login: hanya path di dalam aplikasi, selain itu null */
+export const safeNextPath = (next: string) => {
+  if (!next.startsWith("/")) return null;
+  // Diurai seperti di browser, sehingga "//situs.com" dan "/\situs.com" ikut terdeteksi.
+  const base = "http://internal.invalid";
+  return URL.canParse(next, base) && new URL(next, base).origin === base ? next : null;
+};
+
 export const fmtDate = (d: Date) =>
   new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: TZ }).format(d);
 

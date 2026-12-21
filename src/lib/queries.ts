@@ -64,17 +64,32 @@ export type EventFilters = {
   upcomingOnly?: boolean;
 };
 
+// Filter berasal dari alamat halaman, jadi nilai yang tidak valid diabaikan.
+const toId = (v?: string) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 && n <= 2_147_483_647 ? n : null;
+};
+const toDate = (v: string | undefined, time: string) => {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T${time}Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 export async function listPublicEvents(f: EventFilters = {}, limit = 60) {
   const where: (SQL | undefined)[] = [eq(events.status, "published")];
+  const categoryId = toId(f.category);
+  const locationId = toId(f.location);
+  const from = toDate(f.from, "00:00:00");
+  const to = toDate(f.to, "23:59:59");
   if (f.q) {
     const like = `%${f.q}%`;
     where.push(or(ilike(events.title, like), ilike(events.description, like), ilike(locations.name, like)));
   }
-  if (f.category) where.push(eq(events.categoryId, Number(f.category)));
-  if (f.location) where.push(eq(events.locationId, Number(f.location)));
+  if (categoryId) where.push(eq(events.categoryId, categoryId));
+  if (locationId) where.push(eq(events.locationId, locationId));
   if (f.city) where.push(eq(locations.city, f.city));
-  if (f.from) where.push(gte(events.endAt, new Date(`${f.from}T00:00:00Z`)));
-  if (f.to) where.push(lte(events.startAt, new Date(`${f.to}T23:59:59Z`)));
+  if (from) where.push(gte(events.endAt, from));
+  if (to) where.push(lte(events.startAt, to));
   if (f.upcomingOnly) where.push(gte(events.endAt, nowWita()));
   return baseEventQuery()
     .where(and(...where))
@@ -282,7 +297,8 @@ export async function getDashboardStats(user: { id: number; role: string }) {
       tickets: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} <> 'cancelled'), 0)::int`,
       checkedIn: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
       pending: sql<number>`count(*) filter (where ${registrations.status} = 'pending')::int`,
-      revenue: sql<number>`coalesce(sum(${registrations.tickets} * ${events.price}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::int`,
+      // bigint karena total bisa melewati batas integer
+      revenue: sql<number>`coalesce(sum(${registrations.tickets}::bigint * ${events.price}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::bigint`.mapWith(Number),
     })
     .from(registrations)
     .innerJoin(events, eq(registrations.eventId, events.id))

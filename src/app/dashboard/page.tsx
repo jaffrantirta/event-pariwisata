@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { requireStaff } from "@/lib/auth";
 import { getDashboardStats, listManagedEvents } from "@/lib/queries";
-import { fmtDateShort, nowWita, rupiah } from "@/lib/format";
+import { fmtDateShort, nowWita, rupiahTotal } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -32,7 +32,7 @@ export default async function DashboardHome() {
         <Stat label="Peserta (tiket aktif)" value={s.regs.tickets} sub={`${s.regs.registrations} pendaftaran · ${s.regs.checkedIn} check-in`} />
         <Stat label="Tiket sudah check-in" value={s.regs.checkedIn} />
         <Stat label="Menunggu konfirmasi" value={s.regs.pending} />
-        <Stat label="Pendapatan aktif" value={rupiah(s.regs.revenue)} />
+        <Stat label="Pendapatan aktif" value={rupiahTotal(s.regs.revenue)} />
         {s.userCount !== null && <Stat label="Pengguna terdaftar" value={s.userCount} />}
       </div>
       <section className="card">

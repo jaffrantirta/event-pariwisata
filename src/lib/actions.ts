@@ -18,7 +18,7 @@ import {
   users,
 } from "@/db/schema";
 import { createSession, destroySession, requireRole, requireStaff, requireUser } from "./auth";
-import { fmtDateTime, normalizeTicketCode, nowWita, parseLocalInput, slugify } from "./format";
+import { fmtDateTime, normalizeTicketCode, nowWita, parseLocalInput, safeNextPath, slugify } from "./format";
 import { isSmtpConfigured, sendPasswordResetEmail } from "./mail";
 import { regenciesOf } from "./wilayah";
 
@@ -71,11 +71,11 @@ export async function registerAction(_: FormState, fd: FormData): Promise<FormSt
 export async function loginAction(_: FormState, fd: FormData): Promise<FormState> {
   const email = str(fd, "email").toLowerCase();
   const password = str(fd, "password");
-  const next = str(fd, "next");
+  const next = safeNextPath(str(fd, "next"));
   const [u] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (!u || !(await bcrypt.compare(password, u.passwordHash))) return { error: "Email atau password salah" };
   await createSession(u.id);
-  if (next.startsWith("/") && !next.startsWith("//")) redirect(next);
+  if (next) redirect(next);
   redirect(u.role === "visitor" ? "/events" : "/dashboard");
 }
 
@@ -240,6 +240,8 @@ async function assertCanManage(eventId: number) {
   return { user, existingImageUrl: ev.imageUrl };
 }
 
+const MAX_PRICE = 1_000_000_000; // kolom price bertipe integer (batas 2.147.483.647)
+
 const eventSchema = z
   .object({
     title: z.string().min(5, "Judul minimal 5 karakter"),
@@ -250,7 +252,7 @@ const eventSchema = z
     organizerContact: z.string().optional(),
     startAt: z.string().min(16, "Isi waktu mulai"),
     endAt: z.string().min(16, "Isi waktu selesai"),
-    price: z.coerce.number().int().min(0, "Harga tidak boleh negatif"),
+    price: z.coerce.number().int().min(0, "Harga tidak boleh negatif").max(MAX_PRICE, "Harga maksimal Rp 1.000.000.000"),
     capacity: z.coerce.number().int().min(1, "Kapasitas minimal 1"),
     status: z.enum(["draft", "published", "cancelled"]),
   })
