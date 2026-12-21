@@ -8,6 +8,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const items = [
     { href: "/dashboard", label: "Ringkasan" },
     { href: "/dashboard/events", label: "Event" },
+    { href: "/dashboard/scan", label: "Scan Tiket" },
     { href: "/dashboard/reports", label: "Laporan" },
     ...(user.role === "admin"
       ? [

@@ -36,6 +36,12 @@ export const slugify = (s: string) =>
     .replace(/-+/g, "-")
     .slice(0, 80);
 
+/** Kode hasil scan/ketikan -> bentuk baku EVT-XXXXXX, atau null bila bukan kode e-tiket */
+export const normalizeTicketCode = (v: string) => {
+  const m = v.toUpperCase().replace(/[^A-Z0-9]/g, "").match(/^(?:EVT)?([0-9A-Z]{6})$/);
+  return m ? `EVT-${m[1]}` : null;
+};
+
 export const statusLabel = {
   draft: "Draf",
   published: "Terbit",

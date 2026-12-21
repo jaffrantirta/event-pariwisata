@@ -37,6 +37,7 @@ Tugas SIM Pariwisata · Kelompok 2. Aplikasi web untuk mengelola dan mempromosik
 | 3. Informasi Detail Event | `/events/[slug]` — deskripsi, rundown, lokasi + peta, harga, kuota, penyelenggara |
 | 4. Pendaftaran Online | Form di halaman detail; event gratis langsung terkonfirmasi, berbayar menunggu konfirmasi |
 | 5. Manajemen Peserta | `/dashboard/events/[id]/participants` — konfirmasi/batalkan, unduh CSV |
+| 5b. E-Tiket & Scan | Wisatawan membuka QR dan barcode di `/my-registrations/[id]`; admin/penyelenggara men-scan di `/dashboard/scan` (kamera atau ketik kode) |
 | 6. Jadwal & Lokasi | Rundown per event (`.../schedule`), master lokasi di `/dashboard/locations` (dropdown provinsi → kabupaten/kota, titik peta Leaflet) |
 | 7. Promosi Event | Beranda + event unggulan (diatur admin), tombol bagikan WhatsApp/X, meta Open Graph |
 | 8. Dashboard & Laporan | `/dashboard` (ringkasan) dan `/dashboard/reports` (+ CSV) |
@@ -56,7 +57,10 @@ scripts/seed.ts         data contoh
 ```
 
 ## Catatan
+- Kamera untuk scan tiket hanya berfungsi di HTTPS atau `localhost`.
+- Setelah mengambil versi ini, jalankan `npm run db:push` sekali untuk menambah status dan kolom check-in serta tabel `uploaded_images` dan `password_reset_tokens`.
 - Waktu event disimpan sebagai jam dinding lokasi (WITA) tanpa konversi zona waktu.
 - Hak akses dicek di server pada setiap halaman dan action, bukan hanya di menu.
 - Pengecekan kuota dilakukan dalam satu statement SQL saat mendaftar.
-- Poster event memakai URL gambar (belum ada upload file). Kalau kosong, tampil gradien.
+- Poster event diunggah dari form event dan disimpan di tabel `uploaded_images`. Kalau kosong, tampil gradien.
+- Lupa password membutuhkan `APP_URL` dan `SMTP_*` (lihat `.env.example`).

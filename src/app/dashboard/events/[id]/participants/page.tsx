@@ -44,12 +44,18 @@ export default async function ParticipantsPage({
           Tidak bisa dipulihkan: kuota event sudah penuh untuk jumlah tiket pendaftaran ini.
         </p>
       )}
+      {error === "hadir" && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          Tidak bisa dibatalkan: peserta ini sudah check-in. Batalkan check-in-nya lebih dulu.
+        </p>
+      )}
 
       {/* Panel Check-in cepat menggunakan scanner barcode atau ketik kode tiket */}
       <section className="card mb-4 p-4">
         <h2 className="text-sm font-semibold text-slate-800">Check-in Cepat (Scan / Input Barcode Tiket)</h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          Arahkan barcode scanner ke E-Tiket wisatawan atau ketik kode tiket secara manual untuk mengubah status dari Terdaftar menjadi Check-in.
+          Arahkan barcode scanner ke E-Tiket wisatawan atau ketik kode tiket secara manual untuk mengubah status dari Terdaftar menjadi Check-in.{" "}
+          <Link href={`/dashboard/events/${id}/scan`} className="font-medium text-brand-700 underline">Scan dengan kamera</Link>
         </p>
         <ActionForm
           action={checkInByCodeAction.bind(null, id)}

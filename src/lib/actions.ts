@@ -2,7 +2,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -18,7 +18,7 @@ import {
   users,
 } from "@/db/schema";
 import { createSession, destroySession, requireRole, requireStaff, requireUser } from "./auth";
-import { fmtDateTime, nowWita, parseLocalInput, slugify } from "./format";
+import { fmtDateTime, normalizeTicketCode, nowWita, parseLocalInput, slugify } from "./format";
 import { isSmtpConfigured, sendPasswordResetEmail } from "./mail";
 import { regenciesOf } from "./wilayah";
 
@@ -194,7 +194,7 @@ export async function registerEventAction(eventId: number, _: FormState, fd: For
     select ${eventId}, ${user.id}, ${tickets}, ${note}, ${status}::reg_status, ${code}
     where coalesce((select sum(tickets) from registrations where event_id = ${eventId} and status <> 'cancelled'), 0) + ${tickets} <= ${ev.capacity}
     on conflict (event_id, user_id) do update
-      set tickets = excluded.tickets, note = excluded.note, status = excluded.status, code = excluded.code, checked_in_at = null, created_at = now()
+      set tickets = excluded.tickets, note = excluded.note, status = excluded.status, code = excluded.code, checked_in_at = null, checked_in_by = null, created_at = now()
       where registrations.status = 'cancelled'
     returning id
   `)) as unknown as { rows: { id: number }[] };
@@ -221,7 +221,7 @@ export async function cancelMyRegistrationAction(regId: number) {
   const user = await requireUser();
   await db
     .update(registrations)
-    .set({ status: "cancelled", checkedInAt: null })
+    .set({ status: "cancelled" })
     .where(and(eq(registrations.id, regId), eq(registrations.userId, user.id), ne(registrations.status, "checked_in")));
   refresh();
 }
@@ -407,62 +407,93 @@ export async function setRegistrationStatusAction(
   regId: number,
   status: "pending" | "confirmed" | "checked_in" | "cancelled",
 ) {
-  await assertCanManage(eventId);
-  const checkedInAt = status === "checked_in" ? nowWita() : null;
+  const { user } = await assertCanManage(eventId);
+  // Dikirim lewat tipe kolom supaya jamnya tidak bergeser mengikuti zona waktu server.
+  const checkedInAt = sql.param(status === "checked_in" ? nowWita() : null, registrations.checkedInAt);
+  const checkedInBy = status === "checked_in" ? user.id : null;
+  // Hanya perpindahan status yang wajar, sehingga tab lama tidak bisa membatalkan tiket yang sudah check-in.
+  const from = {
+    pending: sql`('cancelled')`,
+    confirmed: sql`('pending', 'checked_in')`,
+    checked_in: sql`('confirmed')`,
+    cancelled: sql`('pending', 'confirmed')`,
+  }[status];
+  if (!from) return;
   // Memulihkan pendaftaran yang dibatalkan harus tetap memeriksa kuota (dalam satu statement SQL).
   const res = (await db.execute(sql`
-    update registrations r set status = ${status}::reg_status, checked_in_at = ${checkedInAt}
-    where r.id = ${regId} and r.event_id = ${eventId}
+    update registrations r set status = ${status}::reg_status, checked_in_at = ${checkedInAt}, checked_in_by = ${checkedInBy}
+    where r.id = ${regId} and r.event_id = ${eventId} and r.status in ${from}
       and (
-        r.status <> 'cancelled' or ${status} = 'cancelled'
+        r.status <> 'cancelled'
         or coalesce((select sum(o.tickets) from registrations o where o.event_id = r.event_id and o.status <> 'cancelled' and o.id <> r.id), 0) + r.tickets
            <= (select capacity from events where id = r.event_id)
       )
     returning r.id
   `)) as unknown as { rows: { id: number }[] };
   refresh();
-  if (res.rows.length === 0) redirect(`/dashboard/events/${eventId}/participants?error=kuota`);
+  if (res.rows.length === 0) {
+    const [now] = await db.select({ status: registrations.status }).from(registrations).where(eq(registrations.id, regId)).limit(1);
+    if (now?.status === "checked_in" && status === "cancelled") redirect(`/dashboard/events/${eventId}/participants?error=hadir`);
+    if (now?.status === "cancelled" && status === "pending") redirect(`/dashboard/events/${eventId}/participants?error=kuota`);
+  }
 }
 
-export async function checkInByCodeAction(eventId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await assertCanManage(eventId);
-  const code = str(fd, "code").toUpperCase();
-  if (!code) return { error: "Masukkan atau scan kode tiket" };
+/* ───────── Scan tiket (penyelenggara / admin) ───────── */
 
-  const [r] = await db
+export type ScanResult = { status: "ok" | "used" | "invalid"; title: string; detail: string };
+
+export async function checkInTicketAction(eventId: number, input: string): Promise<ScanResult> {
+  const { user } = await assertCanManage(eventId);
+  const invalid = (title: string, detail: string): ScanResult => ({ status: "invalid", title, detail });
+  const code = normalizeTicketCode(String(input));
+  if (!code) return invalid("Tiket tidak dikenal", "Kode ini bukan tiket EventWisata.");
+
+  // Syarat dicek di dalam UPDATE, sehingga dua petugas yang men-scan bersamaan tidak bisa sama-sama berhasil.
+  const updated = await db
+    .update(registrations)
+    .set({ status: "checked_in", checkedInAt: nowWita(), checkedInBy: user.id })
+    .where(
+      and(
+        eq(registrations.code, code),
+        eq(registrations.eventId, eventId),
+        eq(registrations.status, "confirmed"),
+        inArray(registrations.eventId, db.select({ id: events.id }).from(events).where(ne(events.status, "cancelled"))),
+      ),
+    )
+    .returning({ id: registrations.id });
+
+  const [t] = await db
     .select({
-      id: registrations.id,
-      code: registrations.code,
-      tickets: registrations.tickets,
-      status: registrations.status,
       checkedInAt: registrations.checkedInAt,
+      tickets: registrations.tickets,
+      regStatus: registrations.status,
+      eventId: registrations.eventId,
+      eventStatus: events.status,
       name: users.name,
     })
     .from(registrations)
+    .innerJoin(events, eq(registrations.eventId, events.id))
     .innerJoin(users, eq(registrations.userId, users.id))
-    .where(and(eq(registrations.eventId, eventId), sql`upper(${registrations.code}) = ${code}`))
+    .where(eq(registrations.code, code))
     .limit(1);
 
-  if (!r) return { error: `Kode tiket "${code}" tidak ditemukan pada event ini` };
-  if (r.status === "cancelled") return { error: `Tiket ${r.code} (${r.name}) sudah dibatalkan` };
-  if (r.status === "pending") {
-    return {
-      error: `Tiket ${r.code} (${r.name}) masih menunggu konfirmasi. Konfirmasi terlebih dahulu sebelum check-in.`,
-    };
-  }
-  if (r.status === "checked_in") {
-    return {
-      error: `${r.name} (${r.code}) sudah check-in${r.checkedInAt ? ` pada ${fmtDateTime(r.checkedInAt)}` : ""}`,
-    };
-  }
+  if (!t) return invalid("Tiket tidak dikenal", "Kode tidak terdaftar atau sudah diganti.");
+  if (t.eventId !== eventId) return invalid("Tiket event lain", "Tiket ini bukan untuk event yang sedang di-scan.");
+  const who = `${t.name} · ${t.tickets} tiket`;
+  const used = t.regStatus === "checked_in";
+  if (used) refresh(); // termasuk bila di-scan perangkat lain, agar jumlah hadir ikut diperbarui
+  if (updated.length > 0) return { status: "ok", title: "Tiket sah", detail: who };
+  if (used) return { status: "used", title: "Tiket sudah dipakai", detail: t.checkedInAt ? `${who} · masuk ${fmtDateTime(t.checkedInAt)}` : who };
+  if (t.eventStatus === "cancelled") return invalid("Event dibatalkan", who);
+  if (t.regStatus === "cancelled") return invalid("Pendaftaran dibatalkan", who);
+  if (t.regStatus === "pending") return invalid("Belum dikonfirmasi", who);
+  return invalid("Gagal memproses tiket", "Silakan scan sekali lagi.");
+}
 
-  await db
-    .update(registrations)
-    .set({ status: "checked_in", checkedInAt: nowWita() })
-    .where(eq(registrations.id, r.id));
-
-  refresh();
-  return { ok: `Check-in berhasil: ${r.name} (${r.tickets} tiket · ${r.code})` };
+/** Form check-in di halaman Peserta (alat scanner USB atau ketik kode). Aturannya sama dengan scan kamera. */
+export async function checkInByCodeAction(eventId: number, _: FormState, fd: FormData): Promise<FormState> {
+  const r = await checkInTicketAction(eventId, str(fd, "code"));
+  return r.status === "ok" ? { ok: `Check-in berhasil: ${r.detail}` } : { error: `${r.title}: ${r.detail}` };
 }
 
 /* ───────── Admin: kategori, lokasi, pengguna ───────── */

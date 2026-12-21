@@ -80,8 +80,9 @@ export const registrations = pgTable(
     tickets: integer("tickets").notNull().default(1),
     note: text("note"),
     status: regStatusEnum("status").notNull().default("pending"),
-    code: text("code").notNull().unique(),
-    checkedInAt: timestamp("checked_in_at"),
+    code: text("code").notNull().unique(), // isi QR & barcode e-tiket
+    checkedInAt: timestamp("checked_in_at"), // jam dinding WITA, diisi saat status menjadi checked_in
+    checkedInBy: integer("checked_in_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("reg_event_user").on(t.eventId, t.userId)],

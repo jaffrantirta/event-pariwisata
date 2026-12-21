@@ -279,14 +279,16 @@ Jalankan sebagai Admin.
 
 ## 14. Fitur yang belum dibuat
 
-Test case ini **belum bisa dijalankan** dan tidak ikut dihitung dalam target. Beberapa di antaranya bergantung pada asumsi di PRD, jadi tinjau ulang setelah fiturnya selesai.
+Kecuali TC-TKT, test case ini **belum bisa dijalankan**. Semuanya tidak ikut dihitung dalam target. Beberapa di antaranya bergantung pada asumsi di PRD, jadi tinjau ulang setelah fiturnya selesai.
 
 ### Tiket QR dan petugas
+
+Tiket QR dan scan **sudah dibuat**, jadi TC-TKT-01 s.d. TC-TKT-09 bisa dijalankan. Peran petugas belum ada, sehingga "petugas" pada TC-TKT dijalankan sebagai Dinas atau Admin lewat menu **Scan Tiket**. TC-PTG belum bisa dijalankan.
 
 | ID | Ref | Prioritas | Langkah | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|---|
 | TC-TKT-01 | F-TKT-1 | Tinggi | Buka tiket dari pendaftaran Menunggu, lalu setelah Terkonfirmasi | QR baru tersedia setelah Terkonfirmasi | |
-| TC-TKT-02 | F-TKT-2, Aturan 9 | Tinggi | Daftar 3 tiket, lalu baca isi setiap QR | Ada 3 QR berbeda dengan kode acak, tanpa nama atau email | |
+| TC-TKT-02 | F-TKT-2, Aturan 9 | Tinggi | Daftar 3 tiket, lalu baca isi QR dan barcode | Keduanya berisi kode pendaftaran yang sama, tanpa nama atau email | |
 | TC-TKT-03 | F-TKT-3, F-TKT-6 | Tinggi | Petugas memindai QR yang sah dengan kamera ponsel | Tampil "sah". Waktu check-in dan nama petugas tercatat | |
 | TC-TKT-04 | F-TKT-5 | Tinggi | Pindai QR yang sama sekali lagi | Ditolak sebagai sudah dipakai | |
 | TC-TKT-05 | F-TKT-5 | Tinggi | Dua petugas memindai QR yang sama bersamaan | Hanya satu check-in yang berhasil | |

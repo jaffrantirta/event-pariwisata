@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, ilike, isNull, lte, or, sql, count, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   categories,
@@ -220,6 +221,34 @@ export async function isValidPasswordResetToken(rawToken: string): Promise<boole
     )
     .limit(1);
   return Boolean(row);
+}
+
+/** Kehadiran satu event: tiket sudah check-in, seluruh tiket yang berlaku, dan check-in terakhir */
+export async function getAttendance(eventId: number) {
+  const [sum] = await db
+    .select({
+      total: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} in ('confirmed', 'checked_in')), 0)::int`,
+      attended: sql<number>`coalesce(sum(${registrations.tickets}) filter (where ${registrations.status} = 'checked_in'), 0)::int`,
+    })
+    .from(registrations)
+    .where(eq(registrations.eventId, eventId));
+  const scanner = alias(users, "scanner");
+  const recent = await db
+    .select({
+      id: registrations.id,
+      code: registrations.code,
+      tickets: registrations.tickets,
+      checkedInAt: registrations.checkedInAt,
+      name: users.name,
+      by: scanner.name,
+    })
+    .from(registrations)
+    .innerJoin(users, eq(registrations.userId, users.id))
+    .leftJoin(scanner, eq(registrations.checkedInBy, scanner.id))
+    .where(and(eq(registrations.eventId, eventId), eq(registrations.status, "checked_in")))
+    .orderBy(sql`${registrations.checkedInAt} desc nulls last`)
+    .limit(10);
+  return { ...sum, recent };
 }
 
 export const listCategories = () => db.select().from(categories).orderBy(asc(categories.name));
