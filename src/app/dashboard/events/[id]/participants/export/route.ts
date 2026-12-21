@@ -12,8 +12,18 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (user.role !== "admin" && event.organizerId !== user.id) return new Response("Forbidden", { status: 403 });
   const rows = await listParticipants(id);
   const csv = toCsv([
-    ["Kode", "Nama", "Email", "No. HP", "Jumlah Tiket", "Status", "Catatan", "Waktu Daftar"],
-    ...rows.map((r) => [r.code, r.name, r.email, r.phone, r.tickets, statusLabel[r.status], r.note, fmtDateTime(r.createdAt)]),
+    ["Kode", "Nama", "Email", "No. HP", "Jumlah Tiket", "Status", "Catatan", "Waktu Daftar", "Waktu Check-in"],
+    ...rows.map((r) => [
+      r.code,
+      r.name,
+      r.email,
+      r.phone,
+      r.tickets,
+      statusLabel[r.status],
+      r.note,
+      fmtDateTime(r.createdAt),
+      r.checkedInAt ? fmtDateTime(r.checkedInAt) : "",
+    ]),
   ]);
   return csvResponse(csv, `peserta-${slugify(event.title)}.csv`);
 }
