@@ -66,7 +66,9 @@ export function LeafletMap({ point, onPick, className = "h-64", label }: Props) 
     }
     if (marker.current) {
       marker.current.setLatLng([lat, lng]);
-      if (!map.getBounds().contains([lat, lng])) map.panTo([lat, lng]);
+      // Hasil pencarian/lokasi saya bisa jauh dari tampilan: dekatkan bila masih zoom jauh.
+      if (editable && map.getZoom() <= 10) map.setView([lat, lng], 15);
+      else if (!map.getBounds().contains([lat, lng])) map.panTo([lat, lng]);
       return;
     }
     const m = L.marker([lat, lng], {
@@ -80,7 +82,7 @@ export function LeafletMap({ point, onPick, className = "h-64", label }: Props) 
     });
     marker.current = m;
     // Saat memilih titik, pertahankan zoom yang sudah diatur pengguna.
-    if (!editable || map.getZoom() <= 4) map.setView([lat, lng], editable ? 13 : 15);
+    if (!editable || map.getZoom() <= 10) map.setView([lat, lng], 15);
   }, [ready, lat, lng, editable, label]);
 
   // `isolate` menahan z-index Leaflet agar tidak menimpa navbar.
